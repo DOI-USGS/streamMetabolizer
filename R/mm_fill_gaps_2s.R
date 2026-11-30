@@ -121,9 +121,9 @@ mm_check_warn_fill_share <- function(warn_fill_share) {
 #'   that day's values that were filled, taken from the most-filled column.
 #' @examples
 #' dat <- two_station_example[
-#'   unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-16', tz='UTC'), ]
+#'   unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-06', tz='UTC'), ]
 #'
-#' # remove 45 minutes of rows, then fill them back in
+#' # remove three rows (45 minutes), then fill them back in
 #' gappy <- dat[-(200:202), ]
 #' filled <- mm_fill_gaps_2s(gappy)
 #' c(original=nrow(dat), gappy=nrow(gappy), filled=nrow(filled))
@@ -246,7 +246,7 @@ mm_fill_gaps_2s <- function(data, max_gap_hours=mm_max_gap_hours_default,
     added <- data_v[rep(NA_integer_, length(new_bins)), , drop=FALSE]
     # solar.time for an inserted row comes from the bin grid directly, not
     # interpolated -- the bin index alone determines the timestamp
-    added$solar.time <- mm_bin_epoch_2s + as.difftime(new_bins * timestep_days, units='days')
+    added$solar.time <- mm_bin_time_2s(new_bins, timestep_days)
     added$.inserted <- TRUE
     work <- rbind(work, added)
     work_bin <- c(bin, new_bins)
@@ -366,7 +366,7 @@ mm_fill_share_2s <- function(solar.time, was_filled, n_per_day, day_start_hour) 
 }
 
 # Add the shares of an earlier call (carried, or NULL) to this call's, by
-# date, capped at 1. Only this call's days are kept, so days no longer in the
+# date, capped at 1. Only this call's days are kept, so days absent from the
 # data drop out
 mm_add_fill_share_2s <- function(fill_share, carried) {
   if(is.null(carried)) return(fill_share)

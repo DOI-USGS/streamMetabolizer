@@ -159,23 +159,69 @@ test_that("units survive filling, in whichever shape they arrived", {
   data(two_station_example)
   units_in <- unitted::get_units(two_station_example)
 
+  # delete 3 rows from the first stretch that is complete and on a regular
+  # grid for 12 rows either side, so the gap is fillable wherever the real
+  # data's own gaps fall
+  plain_in <- unitted::v(two_station_example)
+  ok <- stats::complete.cases(plain_in) &
+    c(TRUE, diff(as.numeric(plain_in$solar.time)) == 15 * 60)
+  span <- 3 + 2 * 12
+  start <- which(stats::filter(ok, rep(1, span), sides=1) == span)[1] - span + 1
+  drop <- start + 12 + 0:2
+  expect_false(anyNA(drop))
+
+  # the example's own heavily filled days would raise the fill-share warning,
+  # which isn't what this test is about
   # (a) the common shape: a plain data.frame whose columns are unitted
-  gappy <- two_station_example[-(10:12), ]
-  filled <- suppressMessages(mm_fill_gaps_2s(gappy))
+  gappy <- two_station_example[-drop, ]
+  filled <- suppressMessages(mm_fill_gaps_2s(gappy, warn_fill_share=1))
   expect_equal(unitted::get_units(filled), units_in)
   expect_false(unitted::is.unitted(filled))
   expect_equal(nrow(filled), nrow(two_station_example))
 
   # (b) a true unitted data.frame stays one
-  unitted_in <- unitted::u(unitted::v(two_station_example), units_in)[-(10:12), ]
-  filled <- suppressMessages(mm_fill_gaps_2s(unitted_in))
+  unitted_in <- unitted::u(plain_in, units_in)[-drop, ]
+  filled <- suppressMessages(mm_fill_gaps_2s(unitted_in, warn_fill_share=1))
   expect_true(unitted::is.unitted(filled))
   expect_equal(unitted::get_units(filled), units_in)
 
   # (c) a plain data.frame stays plain
-  plain <- unitted::v(two_station_example)[-(10:12), ]
-  filled <- suppressMessages(mm_fill_gaps_2s(plain))
+  plain <- plain_in[-drop, ]
+  filled <- suppressMessages(mm_fill_gaps_2s(plain, warn_fill_share=1))
   expect_false(any(vapply(filled, unitted::is.unitted, logical(1))))
+})
+
+
+# exact grid ----------------------------------------------------------------
+
+test_that("rows inserted by gap filling land exactly on the grid", {
+  # formatting snaps, detects the timestep, then fills; a step detected a
+  # hair short of 900 s, multiplied by a bin index in the millions, once left
+  # inserted rows a third of a second early
+  stamps <- as.POSIXct("2009-03-20 00:00:00", tz="UTC") + (0:199) * 15 * 60
+  downstream <- data.frame(
+    timestamp=stamps, DO.obs=8, DO.sat=9, temp.water=10, depth=1, travel.time=0.01)[-(100:102), ]
+  upstream <- data.frame(timestamp=stamps, DO.obs=8, DO.sat=9)
+  light <- data.frame(timestamp=stamps, light=1)
+  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light, warn_fill_share=1))
+  expect_equal(nrow(out), 200)
+  expect_true(all(as.numeric(v(out$solar.time)) %% (15 * 60) == 0))
+})
+
+test_that("only whole-second timesteps are supported; 5-minute data works", {
+  start <- as.POSIXct("2050-06-01 00:00:00", tz="UTC")
+  expect_error(
+    mm_snap_to_bin_2s(start + (0:99) * 0.5),
+    "timestep is 0.5 s; only whole-second logging intervals are supported")
+
+  stamps <- start + (0:299) * 5 * 60
+  downstream <- data.frame(
+    timestamp=stamps, DO.obs=8, DO.sat=9, temp.water=10, depth=1, travel.time=0.01)[-(100:102), ]
+  upstream <- data.frame(timestamp=stamps, DO.obs=8, DO.sat=9)
+  light <- data.frame(timestamp=stamps, light=1)
+  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light, warn_fill_share=1))
+  expect_equal(nrow(out), 300)
+  expect_true(all(as.numeric(v(out$solar.time)) %% (5 * 60) == 0))
 })
 
 
@@ -517,26 +563,51 @@ test_that("mm_format_data_2s fills gaps before converting light to a proportion"
 
 # real data -----------------------------------------------------------------
 
-test_that("filling behaves on the real two_station_raw_example", {
-  data(two_station_raw_example)
+test_that("on the real two_station_raw_example, the fill-share table and warning agree and every row is on the grid", {
   raw <- two_station_raw_example
-  expect_warning(
-    dat <- suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light)),
-    '2011-01-12')
-  # the threshold reaches the fill step through mm_format_data_2s()
+  threshold <- formals(mm_format_data_2s)$warn_fill_share
+  warned <- character(0)
+  dat <- withCallingHandlers(
+    suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light)),
+    warning=function(w) {
+      warned <<- c(warned, conditionMessage(w))
+      invokeRestart('muffleWarning')
+    })
+
+  # one row per day present in the data
+  stamps <- unitted::v(dat$solar.time)
+  fill_share <- attr(dat, 'fill_share')
+  expect_equal(fill_share$date, sort(unique(mm_date_2s(stamps, mm_day_start_2s))))
+
+  # the warning counts the days the table puts above the threshold, and names
+  # them in date order (it may list only the first few)
+  above <- fill_share[fill_share$share > threshold, ]
+  if(nrow(above) == 0) {
+    expect_length(warned, 0)
+  } else {
+    expect_length(warned, 1)
+    expect_match(warned, paste0('filled on ', nrow(above), ' day\\(s\\)'))
+    named <- regmatches(warned, gregexpr('[0-9]{4}-[0-9]{2}-[0-9]{2}', warned))[[1]]
+    expect_gt(length(named), 0)
+    expect_equal(named, as.character(utils::head(above$date, length(named))))
+  }
+
+  # every timestamp is on the bin grid exactly, sorted, and unique
+  expect_false(is.unsorted(stamps))
+  expect_false(any(duplicated(stamps)))
+  expect_identical(as.numeric(stamps), as.numeric(mm_snap_to_bin_2s(stamps)))
+})
+
+test_that("the fill-share threshold reaches filling through mm_format_data_2s()", {
+  raw <- two_station_raw_example
   expect_warning(
     suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light, warn_fill_share=1)),
     NA)
+})
 
-  # every timestamp is still on the bin grid, still sorted, still unique.
-  # "on the grid" allows 1 second of slack, since timestamp arithmetic leaves
-  # sub-second noise on real data
-  stamps <- unitted::v(dat$solar.time)
-  expect_false(is.unsorted(stamps))
-  expect_false(any(duplicated(stamps)))
-  expect_lt(max(abs(as.numeric(stamps) - as.numeric(mm_snap_to_bin_2s(stamps)))), 1)
-
-  # filling is what lets more days through the completeness check
+test_that("filling lets more days of the real two_station_raw_example through the completeness check", {
+  raw <- two_station_raw_example
+  dat <- formatted_raw_example_2s()$data
   unfilled <- suppressMessages(mm_format_data_2s(
     raw$upstream, raw$downstream, raw$light, max_gap_hours=15/60, warn_fill_share=1))
   expect_gt(nrow(dat), nrow(unfilled))

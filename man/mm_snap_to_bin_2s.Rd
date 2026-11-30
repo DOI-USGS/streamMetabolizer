@@ -20,7 +20,7 @@ marks, the next on \code{:04/:19/:34/:49}), which otherwise looks
 identical to a real gap. Rounding every timestamp to the nearest bin of
 the series' nominal timestep removes that ambiguity: both phase patterns
 land on the same grid, and a true gap becomes empty bins rather than a
-boundary to track separately (see issue #475).
+boundary to track separately.
 }
 \details{
 Bins are anchored to a fixed epoch (\code{\link{mm_bin_epoch_2s}}), so two

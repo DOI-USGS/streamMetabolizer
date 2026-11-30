@@ -69,6 +69,33 @@ mm_bin_index_2s <- function(solar.time, timestep_days) {
   round(offset_days / timestep_days)
 }
 
+#' Timestamps for two-station timestep bins
+#'
+#' The single definition of "which timestamp does this bin start at," the
+#' inverse of \code{\link{mm_bin_index_2s}}. Bin indices count timesteps from
+#' a fixed origin, so they are large (over a million for 15-minute data). Any
+#' tiny imprecision in a detected timestep is multiplied by that index, which
+#' can leave timestamps a fraction of a second off the grid; applying the step
+#' in whole seconds puts every result exactly on it.
+#'
+#' @param bin numeric vector of bin indices (see
+#'   \code{\link{mm_bin_index_2s}}).
+#' @param timestep_days the nominal timestep, in days. Must be a whole number
+#'   of seconds, to within 1e-3 s (a timestep detected from slightly noisy
+#'   timestamps can fall a tiny fraction short of the true one).
+#' @return POSIXct vector, the same length as \code{bin}, in UTC.
+#' @keywords internal
+mm_bin_time_2s <- function(bin, timestep_days) {
+  step_seconds <- timestep_days * 86400
+  whole_seconds <- round(step_seconds)
+  if(whole_seconds < 1 || abs(step_seconds - whole_seconds) > 1e-3) {
+    stop(paste0(
+      'timestep is ', signif(step_seconds, 4), ' s; only whole-second logging ',
+      'intervals are supported'), call.=FALSE)
+  }
+  mm_bin_epoch_2s + bin * whole_seconds
+}
+
 #' Snap timestamps onto a common per-series bin grid
 #'
 #' Concatenated sensor deployments can be internally regular but mutually
@@ -77,7 +104,7 @@ mm_bin_index_2s <- function(solar.time, timestep_days) {
 #' identical to a real gap. Rounding every timestamp to the nearest bin of
 #' the series' nominal timestep removes that ambiguity: both phase patterns
 #' land on the same grid, and a true gap becomes empty bins rather than a
-#' boundary to track separately (see issue #475).
+#' boundary to track separately.
 #'
 #' Bins are anchored to a fixed epoch (\code{\link{mm_bin_epoch_2s}}), so two
 #' series snapped independently -- e.g. upstream and downstream -- land on
@@ -106,7 +133,7 @@ mm_snap_to_bin_2s <- function(solar.time) {
   }
 
   bin_index <- mm_bin_index_2s(solar.time, timestep_days)
-  mm_bin_epoch_2s + as.difftime(bin_index * timestep_days, units='days')
+  mm_bin_time_2s(bin_index, timestep_days)
 }
 
 #' Check that no two rows share a timestep bin
@@ -162,7 +189,7 @@ mm_bin_grid_2s <- function(solar.time, what='solar.time', check_sorted=FALSE) {
   # already on the grid. 1-second tolerance is far above the ~microsecond
   # floating-point noise from timestamp arithmetic and far below any real
   # timestep.
-  snapped <- mm_bin_epoch_2s + as.difftime(bin * timestep_days, units='days')
+  snapped <- mm_bin_time_2s(bin, timestep_days)
   if(max(abs(as.numeric(snapped) - as.numeric(solar.time))) > 1) {
     # reachable from exported functions, so point to the exported preparation
     # step rather than the internal snapping helper
