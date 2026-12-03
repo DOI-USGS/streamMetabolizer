@@ -93,7 +93,7 @@ mm_align_data_2s <- function(data, day_start_hour=mm_day_start_2s) {
 
   alignment <- mm_align_2s(
     v(data), day_start_hour=day_start_hour, light_check_failed=light_check_failed)
-  frame <- data.frame(date=alignment$date, mm_modeled_rows_2s(data, alignment))
+  frame <- mm_modeled_rows_2s(data, alignment)
 
   new_aligned_2s(
     frame, removed=alignment$removed, light_check=alignment$light_check,

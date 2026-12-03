@@ -17,9 +17,10 @@ Supplying an alignment that doesn't correspond to \code{data} will
 silently produce wrong rows.}
 }
 \value{
-a data.frame, units stripped, carrying the two-station data columns
-  with one row per modeled observation, parallel to \code{alignment$keep} and
-  \code{alignment$date}
+a data.frame, units stripped, with one row per modeled
+  observation, parallel to \code{alignment$keep}: \code{date} (the modeled
+  day, from \code{alignment$date}) followed by the two-station data
+  columns
 }
 \description{
 Produces one row per modeled observation, each column drawn from the rows

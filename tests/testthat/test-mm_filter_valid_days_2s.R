@@ -183,7 +183,7 @@ test_that("data coarser than hourly stops with the timestep unless min_n_obs=0; 
   err <- conditionMessage(expect_error(mm_filter_valid_days_2s(coarse)))
   expect_match(err, '8 observations per day')
   expect_match(err, '180-minute timestep')
-  expect_match(err, 'Use hourly or finer data')
+  expect_match(err, 'Use finer-resolution data')
   res <- mm_filter_valid_days_2s(coarse, min_n_obs=0)
   expect_equal(nrow(res$data), nrow(coarse))
 

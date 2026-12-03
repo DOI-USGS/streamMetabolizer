@@ -74,8 +74,8 @@ utils::globalVariables(c(".", "metab_50pct", "DO.mod.down"))
 #'   a joint fit with a diagnostic naming neither the column nor the day.
 #'
 #'   \code{specs$min_n_obs} (default 20) is the fewest observations a day
-#'   must have; data coarser than about hourly stops with an error. Set it to
-#'   0 to fit coarser data anyway.
+#'   must have; data with fewer per day stop with an error (at the default,
+#'   data coarser than about hourly). Set it to 0 to fit coarser data anyway.
 #'
 #'   The values tested are the ones the day is modeled from, not the rows
 #'   falling inside it: a day's upstream DO comes from one travel time
@@ -152,7 +152,7 @@ metab_bayes_2s <- function(
     removed_align <- attr(dat_list$data, 'removed')
     if(is.null(removed_align)) {
       message('days dropped during alignment are unknown and cannot be reported')
-      removed_align <- mm_no_removed_days_2s
+      removed_align <- mm_no_removed_days
     }
     light_check <- attr(dat_list$data, 'light_check')
     if(!isTRUE(light_check)) {

@@ -389,7 +389,7 @@ mm_align_2s <- function(data, day_start_hour, light_check_failed=NULL) {
   # day(s) ___"; reason is the stored per-day explanation; detail is the
   # per-day specifics both use. max_listed caps the days named in the message;
   # every day is still recorded
-  removed <- mm_no_removed_days_2s
+  removed <- mm_no_removed_days
   drop_days <- function(dates, detail, headline, reason, max_listed=Inf) {
     listed <- utils::head(sprintf('%s (%s)', as.character(dates), detail), max_listed)
     message(paste0(

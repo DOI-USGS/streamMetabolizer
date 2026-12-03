@@ -104,7 +104,7 @@ test_that("mm_modeled_rows_2s draws upstream from shift_idx and everything else 
   modeled <- mm_modeled_rows_2s(dat, alignment)
 
   expect_equal(nrow(modeled), length(alignment$keep))
-  expect_named(modeled, c('solar.time','DO.obs.up','DO.sat.up','DO.obs.down',
+  expect_named(modeled, c('date','solar.time','DO.obs.up','DO.sat.up','DO.obs.down',
                           'DO.sat.down','light','depth','temp.water','travel.time'))
   expect_equal(modeled$DO.obs.up, dat$DO.obs.up[alignment$shift_idx])
   expect_equal(modeled$DO.obs.down, dat$DO.obs.down[alignment$keep])

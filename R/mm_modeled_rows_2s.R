@@ -21,9 +21,10 @@ NULL
 #' @param alignment an alignment as returned by \code{mm_align_2s}.
 #'   Supplying an alignment that doesn't correspond to \code{data} will
 #'   silently produce wrong rows.
-#' @return a data.frame, units stripped, carrying the two-station data columns
-#'   with one row per modeled observation, parallel to \code{alignment$keep} and
-#'   \code{alignment$date}
+#' @return a data.frame, units stripped, with one row per modeled
+#'   observation, parallel to \code{alignment$keep}: \code{date} (the modeled
+#'   day, from \code{alignment$date}) followed by the two-station data
+#'   columns
 #' @importFrom unitted v
 #' @keywords internal
 mm_modeled_rows_2s <- function(data, alignment) {
@@ -36,6 +37,7 @@ mm_modeled_rows_2s <- function(data, alignment) {
   shift_idx <- alignment$shift_idx
 
   data.frame(
+    date        = alignment$date,
     solar.time  = data$solar.time[keep],
     DO.obs.up   = data$DO.obs.up[shift_idx],
     DO.sat.up   = data$DO.sat.up[shift_idx],

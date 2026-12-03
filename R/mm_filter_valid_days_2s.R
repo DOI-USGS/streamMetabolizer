@@ -128,7 +128,7 @@ mm_filter_valid_days_2s <- function(data, day_tests=mm_day_tests_2s_default,
   }
 
   if(length(day_tests) == 0) {
-    return(list(data=data, removed=mm_no_removed_days_2s))
+    return(list(data=data, removed=mm_no_removed_days))
   }
 
   # one test per day, over row indices grouped once rather than rescanning the
@@ -144,7 +144,7 @@ mm_filter_valid_days_2s <- function(data, day_tests=mm_day_tests_2s_default,
 
   invalid <- !vapply(validity, isTRUE, logical(1))
   if(!any(invalid)) {
-    return(list(data=data, removed=mm_no_removed_days_2s))
+    return(list(data=data, removed=mm_no_removed_days))
   }
 
   removed <- data.frame(
@@ -182,7 +182,7 @@ mm_min_n_obs_msg_2s <- function(data, n_per_day, min_n_obs) {
   if(full_days) {
     paste0(
       head, ' (a ', format(signif(timestep_min, 3)), '-minute timestep)', need,
-      'Use hourly or finer data, or set min_n_obs=0 in specs().')
+      'Use finer-resolution data, or set min_n_obs=0 in specs().')
   } else {
     paste0(
       head, if(!is.na(timestep_min)) ', covering less than 24 hours', need,
@@ -197,4 +197,4 @@ mm_min_n_obs_msg_2s <- function(data, n_per_day, min_n_obs) {
 #' stages that can drop a day always combine without special-casing.
 #'
 #' @keywords internal
-mm_no_removed_days_2s <- data.frame(date=as.Date(character(0)), errors=character(0), stringsAsFactors=FALSE)
+mm_no_removed_days <- data.frame(date=as.Date(character(0)), errors=character(0), stringsAsFactors=FALSE)
