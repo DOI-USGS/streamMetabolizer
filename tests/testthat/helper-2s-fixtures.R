@@ -99,9 +99,9 @@ make_ts_data <- function(n_leadin=3, n_day1=24, n_day2=24, travel_time=0.125) {
 }
 
 # The first run of n_days consecutive two-station days that survive both
-# alignment and the day-validity tests. two_station_example spans six years
-# of real sensor record and carries 90 multi-day gaps, so its valid days are
-# not all adjacent: choosing the first n_days valid days by position would
+# alignment and the day-validity tests. two_station_example is a real sensor
+# record (2008-03 to 2011-01) with multi-day gaps, so its valid days are not
+# all adjacent: choosing the first n_days valid days by position would
 # drop a real gap inside a window the tests below describe as consecutive, and
 # days bordering a gap don't behave like interior ones. Fails loudly rather
 # than quietly returning a gap-spanning run.
@@ -134,18 +134,17 @@ subset_2station_data <- function(full_data, n_modeled_days) {
 
   modeled_dates <- first_valid_2station_days(full_data, n_modeled_days)
   # two-station days run 06:00 -> 06:00 the next day (not calendar midnight
-  # to midnight), so the last requested day's window isn't complete until one
-  # timestep before the following day's 06:00
+  # to midnight), so the last requested day ends just before the following
+  # day's 06:00
   modeled_start <- as.POSIXct(paste0(modeled_dates[1], ' 06:00:00'), tz='UTC')
-  modeled_end <- as.POSIXct(paste0(modeled_dates[length(modeled_dates)] + 1, ' 06:00:00'), tz='UTC') -
-    as.difftime(timestep_days, units='days')
+  modeled_end <- as.POSIXct(paste0(modeled_dates[length(modeled_dates)] + 1, ' 06:00:00'), tz='UTC')
 
   candidate_start <- modeled_start - as.difftime(1, units='days')
-  candidate <- full_data[solar_time >= candidate_start & solar_time <= modeled_end, ]
+  candidate <- full_data[solar_time >= candidate_start & solar_time < modeled_end, ]
   max_lag <- max(round(v(candidate$travel.time) / timestep_days))
   lead_in_start <- modeled_start - as.difftime(max_lag * timestep_days, units='days')
 
-  full_data[solar_time >= lead_in_start & solar_time <= modeled_end, ]
+  full_data[solar_time >= lead_in_start & solar_time < modeled_end, ]
 }
 
 # Subset two_station_example to its first n_days consecutive complete

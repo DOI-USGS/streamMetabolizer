@@ -311,7 +311,7 @@ test_that("a real mid-series gap (on-grid, but a bin missing) is handled, not re
 test_that("mm_lag_light_2s runs without error on the real, gappy two_station_raw_example", {
   data("two_station_raw_example", envir=environment())
   up <- two_station_raw_example$upstream
-  up_ts <- as.POSIXct(v(up$timestamp), tz="UTC")
+  up_ts <- mm_snap_to_bin_2s(as.POSIXct(v(up$timestamp), tz="UTC"))
   travel.time <- rep(0.1, length(up_ts)) # real travel.time lives on downstream; a stand-in is fine here
 
   expect_no_error(mm_lag_light_2s(up_ts, rep(1, length(up_ts)), travel.time, day_start_hour=mm_day_start_2s))
@@ -1150,23 +1150,44 @@ test_that("formatted data go through alignment and fitting with the light-window
   rec <- new.env()
   testthat::local_mocked_bindings(runstan_bayes=mock_runstan_recorder(rec))
 
-  # 2008-09-24 to 2008-09-26 fail the light-window check; 2008-09-27 to
-  # 2008-09-29 pass. Row subsetting keeps the light-window record
+  # a run of days failing the light-window check followed directly by a run
+  # that passes it and day_tests, found in the formatted raw example rather
+  # than fixed by date. Row subsetting keeps the light-window record
+  run_len <- 3
   formatted <- formatted_raw_example_2s()$data
+  aligned_all <- suppressMessages(mm_align_data_2s(formatted))
+  removed <- attr(aligned_all, 'removed')
+  light_days <- removed$date[grepl('light window reaches light above zero', removed$errors)]
+  good_days <- unique(suppressMessages(mm_filter_valid_days_2s(aligned_all))$data$date)
+  is_start <- vapply(seq_along(light_days), function(k) {
+    d <- light_days[k]
+    all((d + seq_len(run_len - 1)) %in% light_days) && all((d + run_len - 1 + seq_len(run_len)) %in% good_days)
+  }, logical(1))
+  if(!any(is_start)) {
+    stop('two_station_raw_example has no ', run_len, ' light-check-failing days followed by ',
+         run_len, ' passing days; this test needs such a run')
+  }
+  light_dropped <- light_days[is_start][1] + 0:(run_len - 1)
+  passing <- light_dropped[run_len] + seq_len(run_len)
+
+  # keep enough rows before the first day for its upstream lead-in, through
+  # the end of the last passing day
   st <- unitted::v(formatted$solar.time)
-  dat <- formatted[st >= as.POSIXct('2008-09-24', tz='UTC') & st < as.POSIXct('2008-09-30 06:00', tz='UTC'), ]
+  first_start <- as.POSIXct(paste(light_dropped[1], '00:00'), tz='UTC') + mm_day_start_2s * 3600
+  end <- as.POSIXct(paste(passing[run_len] + 1, '00:00'), tz='UTC') + mm_day_start_2s * 3600
+  lead_in_days <- max(unitted::v(formatted$travel.time)[st >= first_start & st < end])
+  dat <- formatted[st >= first_start - lead_in_days * 86400 & st < end, ]
   aligned <- suppressMessages(mm_align_data_2s(dat))
   expect_identical(attr(aligned, 'light_check'), TRUE)
 
   mm <- suppressWarnings(suppressMessages(metab_bayes_2s(specs=fast_2station_specs(), data=aligned)))
   expect_identical(get_specs(mm)$aligned_light_check, TRUE)
   daily <- get_fit(mm)$daily
-  light_dropped <- as.Date(c('2008-09-24', '2008-09-25', '2008-09-26'))
   expect_true(all(light_dropped %in% daily$date))
   expect_false(any(daily$valid_day[daily$date %in% light_dropped]))
   expect_true(all(grepl(
     'light window reaches light above zero in an earlier day', daily$errors[daily$date %in% light_dropped])))
-  expect_equal(rec$calls[[1]]$n_days, 3)
+  expect_equal(rec$calls[[1]]$n_days, length(passing))
 })
 
 test_that("aligned data missing its date column fails validation clearly", {

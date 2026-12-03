@@ -23,8 +23,8 @@ mm_format_data_2s(
 \code{temp.water}, \code{depth}, \code{travel.time}}
 
 \item{light}{data.frame or unitted data.frame with columns
-\code{timestamp} (POSIXct, UTC), \code{light} (a single combined value
-per timestep)}
+\code{timestamp} (POSIXct, UTC), \code{light} (raw light, a single
+value per timestep)}
 
 \item{max_gap_hours}{the gap-filling tolerance, in hours: runs of missing
 data spanning no more than this are interpolated, longer runs are left in
@@ -66,31 +66,51 @@ package-convention column names (\code{timestamp}, \code{DO.obs},
 \code{DO.sat}, etc.).
 
 \code{downstream} sets the rows of the output: each downstream row within
-the shared deployment window is kept, with \code{NA} wherever no upstream
-or light observation exists and the gap is too long to fill, and gap
-filling may add rows. \code{upstream} and \code{light} are matched to it
-by timestep bin.
+the shared deployment window is kept, and gap filling may add rows.
+\code{upstream} and \code{light} are matched to it by timestep bin, on
+the timestep detected from \code{downstream}; where either has no
+observation, its columns are \code{NA} unless the gap is short enough to
+fill.
 
-\code{upstream} and \code{downstream} are first trimmed to their shared
-deployment window, with a message reporting how many rows of each were
-dropped. \code{light} is trimmed to the same window (it is expected to be
-a modeled, gap-free series that outlasts both sondes, per
-\code{\link{two_station_raw_example}}).
+All three inputs are trimmed to the window shared by \code{upstream} and
+\code{downstream}, with a message reporting how many rows of each were
+dropped. \code{light} need not cover the whole window or be gap-free, but
+see the light section below for how missing light is treated.
 
 All three inputs' timestamps are snapped onto a common bin grid before
 matching, so that sensor deployments concatenated at slightly different
-clock-minute offsets don't read as unmatched.
-
-\code{light} is converted from a raw per-timestep value into the
-within-day, travel-time-weighted proportion \code{\link{metab_bayes_2s}}
-requires, by summing each row's upstream travel-time window and dividing
-by that day's total light sum, and its units are set to \code{NA} to
-match -- mirroring \code{\link{metab_bayes_2s}}'s own \code{data} default.
-
-Before that conversion, raw light is checked for days whose travel-time
-light windows reach a row in an earlier day with light above zero or
-unknown; \code{\link{mm_align_data_2s}} drops those days.
+clock-minute offsets don't read as unmatched. Timestamps are otherwise
+used as \code{solar.time} unchanged: convert them to mean solar time
+(with \code{\link{calc_solar_time}}, or
+\code{\link{convert_UTC_to_solartime}} with
+\code{time.type='mean solar'}) before calling this function. Apparent
+solar time does not work here, because its offset from clock time changes
+through the year and breaks the regular timestep.
 }
+\section{Light}{
+ \code{light} is converted from a raw per-timestep value
+  into the within-day, travel-time-weighted proportion
+  \code{\link{metab_bayes_2s}} requires: each row's light summed over its
+  upstream travel-time window, divided by that day's total light. Its
+  units are set to \code{NA}, since the result is unitless. The proportion
+  is \code{NA} for rows without upstream lead-in and for days that do not
+  fill their 24-hour window. Light still \code{NA} after gap filling
+  counts as zero in both the window sums and the day totals.
+
+  Before that conversion, raw light is checked for days whose travel-time
+  light windows reach a row in an earlier day with light above zero or
+  \code{NA}; \code{\link{mm_align_data_2s}} drops those days.
+}
+
+\section{Travel time}{
+ \code{travel.time} is the reach travel time, in
+  days, for water arriving at the downstream station at each row's time.
+  It sets both the upstream row paired with each downstream row and each
+  row's light window, rounded to whole timesteps. It is gap-filled like the
+  other columns; \code{NA} values that remain are an error when the data
+  are aligned or fitted.
+}
+
 \section{Gap filling}{
  brief interruptions in the record -- a sonde that
   logged nothing for a few timesteps, or logged \code{NA} -- are bridged by

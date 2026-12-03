@@ -60,12 +60,10 @@ NULL
 #'   \code{light_check} (\code{TRUE} if the light-window check was applied),
 #'   and \code{day_start_hour}.
 #' @examples
-#' # four 06:00-06:00 days (the default) of the example data. The first day's
-#' # opening rows serve only as lead-in, so that day does not fill its window
-#' # and is dropped, leaving three. This data's light is already a proportion,
-#' # not raw light, so the light-window check is not applied
+#' # the first few days of the example data. Days at the edges that do not
+#' # fill their 24-hour window are dropped and listed in 'removed'
 #' dat <- two_station_example[
-#'   unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-16', tz='UTC'), ]
+#'   unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-06', tz='UTC'), ]
 #' aligned <- mm_align_data_2s(dat)
 #' table(aligned$date)
 #' attr(aligned, 'removed')
@@ -121,7 +119,7 @@ mm_align_data_2s <- function(data, day_start_hour=mm_day_start_2s) {
 #'   \code{date} column first and a \code{day_start_hour} attribute.
 #' @examples
 #' dat <- two_station_example[
-#'   unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-16', tz='UTC'), ]
+#'   unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-06', tz='UTC'), ]
 #' aligned <- suppressMessages(mm_align_data_2s(dat))
 #'
 #' # a plain data.frame of aligned rows, with or without its date column,

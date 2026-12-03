@@ -29,7 +29,7 @@ unknown.
 }
 \examples{
 dat <- two_station_example[
-  unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-16', tz='UTC'), ]
+  unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-06', tz='UTC'), ]
 aligned <- suppressMessages(mm_align_data_2s(dat))
 
 # a plain data.frame of aligned rows, with or without its date column,

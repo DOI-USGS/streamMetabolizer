@@ -239,9 +239,9 @@ test_that("mm_format_data_2s() output carries the fill-share table, one row per 
   dat <- formatted_raw_example_2s()$data
   fill_share <- attr(dat, 'fill_share')
   days <- unique(mm_date_2s(unitted::v(dat$solar.time), mm_day_start_2s))
-  expect_equal(nrow(fill_share), 972)
+  expect_equal(nrow(fill_share), 964)
   expect_equal(fill_share$date, sort(days))
-  expect_equal(sum(fill_share$share > 0.25), 3)
+  expect_equal(sum(fill_share$share > 0.25), 6)
 })
 
 test_that("a user's own already-formatted data (not built via mm_format_data_2s) passes validation independently", {
@@ -255,4 +255,9 @@ test_that("a user's own already-formatted data (not built via mm_format_data_2s)
 
   dat_list <- mm_validate_data(dat, metab_class="metab_bayes_2s")
   expect_no_error(mm_validate_data_2station(dat_list$data))
+})
+
+test_that("the formatted example's timestamps fall exactly on the 15-minute grid", {
+  stamps <- as.numeric(v(two_station_example$solar.time))
+  expect_true(all(stamps %% (15 * 60) == 0))
 })

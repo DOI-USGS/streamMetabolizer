@@ -74,12 +74,10 @@ Gaps are not filled here. When data have gaps, call
 }
 
 \examples{
-# four 06:00-06:00 days (the default) of the example data. The first day's
-# opening rows serve only as lead-in, so that day does not fill its window
-# and is dropped, leaving three. This data's light is already a proportion,
-# not raw light, so the light-window check is not applied
+# the first few days of the example data. Days at the edges that do not
+# fill their 24-hour window are dropped and listed in 'removed'
 dat <- two_station_example[
-  unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-16', tz='UTC'), ]
+  unitted::v(two_station_example$solar.time) < as.POSIXct('2008-03-06', tz='UTC'), ]
 aligned <- mm_align_data_2s(dat)
 table(aligned$date)
 attr(aligned, 'removed')
