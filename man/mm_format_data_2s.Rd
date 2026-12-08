@@ -20,7 +20,9 @@ mm_format_data_2s(
 
 \item{downstream}{data.frame or unitted data.frame with columns
 \code{timestamp} (POSIXct, UTC), \code{DO.obs}, \code{DO.sat},
-\code{temp.water}, \code{depth}, \code{travel.time}}
+\code{temp.water}, \code{depth}, \code{travel.time}. \code{depth} and
+\code{temp.water} may be reach averages or averages over each row's
+preceding travel time; they are used as given.}
 
 \item{light}{data.frame or unitted data.frame with columns
 \code{timestamp} (POSIXct, UTC), \code{light} (raw light, a single
