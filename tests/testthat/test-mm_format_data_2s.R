@@ -132,6 +132,19 @@ test_that("upstream and downstream with no overlapping window is an error", {
   expect_error(mm_format_data_2s(upstream, downstream, light), "no overlapping deployment window")
 })
 
+test_that("records that overlap on the clock by less than the travel time are an error", {
+  # upstream 00:00-05:00, downstream 05:00-10:00: one shared hour, but a
+  # 0.5-day (12-hour) travel time sends every departure before 00:00
+  upstream <- make_hourly("2050-06-01 00:00:00", 6, DO.obs=1:6, DO.sat=1:6 + 10)
+  downstream <- make_hourly("2050-06-01 05:00:00", 6, DO.obs=1:6, DO.sat=1:6 + 10,
+                             temp.water=20, depth=0.5, travel.time=0.5)
+  light <- make_hourly("2050-06-01 00:00:00", 11, light=1:11)
+
+  expect_error(
+    mm_format_data_2s(upstream, downstream, light),
+    "no downstream observation has a matching upstream observation once travel time is accounted for")
+})
+
 test_that("a downstream timestamp with no matching upstream/light bin is interpolated when short, NA when too long", {
   # upstream/light are missing bins that downstream has -- a real mid-series
   # gap. At an hourly timestep the 1-hour tolerance spans exactly one bin,

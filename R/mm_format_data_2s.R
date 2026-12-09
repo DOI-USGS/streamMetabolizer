@@ -150,6 +150,22 @@ mm_format_data_2s <- function(upstream, downstream, light,
       min(downstream$timestamp), ' to ', max(downstream$timestamp), call.=FALSE)
   }
 
+  # each downstream row is paired with the upstream row one travel time
+  # earlier, so overlapping clocks are not enough: at least one of those
+  # departure times must fall within upstream's record. rows without a
+  # finite travel.time are skipped here; NA travel.time is reported later
+  has_tt <- is.finite(downstream$travel.time)
+  departure <- downstream$timestamp[has_tt] -
+    as.difftime(downstream$travel.time[has_tt], units='days')
+  if(any(has_tt) &&
+     !any(departure >= min(upstream$timestamp) & departure <= max(upstream$timestamp))) {
+    stop(
+      'no downstream observation has a matching upstream observation once travel time is ',
+      'accounted for: upstream spans ', min(upstream$timestamp), ' to ',
+      max(upstream$timestamp), ', downstream spans ', min(downstream$timestamp), ' to ',
+      max(downstream$timestamp), call.=FALSE)
+  }
+
   in_window <- function(df) df$timestamp >= overlap_start & df$timestamp <= overlap_end
   keep_upstream <- in_window(upstream)
   keep_downstream <- in_window(downstream)
