@@ -19,11 +19,10 @@ NULL
 #' \code{DO.sat}, etc.).
 #'
 #' \code{downstream} sets the rows of the output: each downstream row within
-#' the shared deployment window is kept, and gap filling may add rows.
-#' \code{upstream} and \code{light} are matched to it by timestep bin, on
-#' the timestep detected from \code{downstream}; where either has no
-#' observation, its columns are \code{NA} unless the gap is short enough to
-#' fill.
+#' the shared deployment window is kept, and gap filling, if requested, may
+#' add rows. \code{upstream} and \code{light} are matched to it by timestep
+#' bin, on the timestep detected from \code{downstream}; where either has no
+#' observation, its columns are \code{NA} unless the gap is filled.
 #'
 #' All three inputs are trimmed to the window shared by \code{upstream} and
 #' \code{downstream}, with a message reporting how many rows of each were
@@ -46,8 +45,8 @@ NULL
 #'   upstream travel-time window, divided by that day's total light. Its
 #'   units are set to \code{NA}, since the result is unitless. The proportion
 #'   is \code{NA} for rows without upstream lead-in and for days that do not
-#'   fill their 24-hour window. Light still \code{NA} after gap filling
-#'   counts as zero in both the window sums and the day totals.
+#'   fill their 24-hour window. Light that is \code{NA} (after gap filling,
+#'   if requested) counts as zero in both the window sums and the day totals.
 #'
 #'   Before that conversion, raw light is checked for days whose travel-time
 #'   light windows reach a row in an earlier day with light above zero or
@@ -56,22 +55,25 @@ NULL
 #' @section Travel time: \code{travel.time} is the reach travel time, in
 #'   days, for water arriving at the downstream station at each row's time.
 #'   It sets both the upstream row paired with each downstream row and each
-#'   row's light window, rounded to whole timesteps. It is gap-filled like the
-#'   other columns; \code{NA} values that remain are an error when the data
-#'   are aligned or fitted.
+#'   row's light window, rounded to whole timesteps. With
+#'   \code{fill_gaps = TRUE} it is gap-filled like the other columns;
+#'   \code{NA} values that remain are an error when the data are aligned or
+#'   fitted.
 #'
-#' @section Gap filling: brief interruptions in the record -- a sonde that
-#'   logged nothing for a few timesteps, or logged \code{NA} -- are bridged by
-#'   linear interpolation, so a day marred by a short dropout can be modeled
-#'   rather than discarded. Gaps longer than \code{max_gap_hours} are left in
-#'   place; see \code{\link{mm_fill_gaps_2s}} for how the days holding them
-#'   are dropped.
-#'   A warning lists days on which more than \code{warn_fill_share} of a
-#'   day's values were filled.
-#'   Filling happens here while \code{light} is still a raw per-timestep
+#' @section Gap filling: Gaps are not filled by default. Set
+#'   \code{fill_gaps = TRUE} to bridge short interruptions by linear
+#'   interpolation; gaps longer than \code{max_gap_hours} are left in place.
+#'   Days with unfilled gaps in the oxygen, depth, or temperature columns are
+#'   dropped when the data are aligned or fitted; missing light counts as
+#'   zero (see the Light section). A warning lists days on which more than
+#'   \code{warn_fill_share} of a day's values were filled.
+#'
+#'   Filling here happens while \code{light} is still a raw per-timestep
 #'   value, before the within-day proportion is computed -- the accurate
 #'   order, since the proportion is then formed from a complete series
-#'   divided by a complete day total.
+#'   divided by a complete day total. For that reason, fill with
+#'   \code{fill_gaps = TRUE} rather than by calling
+#'   \code{\link{mm_fill_gaps_2s}} on this function's output.
 #'
 #' @param upstream data.frame or unitted data.frame with columns
 #'   \code{timestamp} (POSIXct, UTC), \code{DO.obs}, \code{DO.sat}
@@ -83,12 +85,16 @@ NULL
 #' @param light data.frame or unitted data.frame with columns
 #'   \code{timestamp} (POSIXct, UTC), \code{light} (raw light, a single
 #'   value per timestep)
-#' @param max_gap_hours the gap-filling tolerance, in hours: runs of missing
-#'   data spanning no more than this are interpolated, longer runs are left in
-#'   place. Defaults to 1 hour and may not be set above 2.
-#' @param warn_fill_share warn when more than this share of a day's values in
-#'   any column was filled; see \code{\link{mm_fill_gaps_2s}}. Defaults to
-#'   0.25; 1 turns the warning off.
+#' @param fill_gaps logical. If \code{TRUE}, interpolate short gaps; see the
+#'   Gap filling section. Defaults to \code{FALSE}.
+#' @param max_gap_hours the gap-filling tolerance, in hours; applies only
+#'   when \code{fill_gaps = TRUE}. Runs of missing data spanning no more than
+#'   this are interpolated, longer runs are left in place. Defaults to 1 hour
+#'   and may not be set above 2.
+#' @param warn_fill_share applies only when \code{fill_gaps = TRUE}: warn when
+#'   more than this share of a day's values in any column was filled; see
+#'   \code{\link{mm_fill_gaps_2s}}. Defaults to 0.20; 1 turns the warning
+#'   off.
 #' @param day_start_hour hour of the day, in [0, 24), at which each 24-hour
 #'   two-station day begins; sets the day whose total light each proportion
 #'   is divided by. Defaults to 6 (06:00-06:00). Recorded on the result, so
@@ -99,16 +105,28 @@ NULL
 #'   \code{travel.time}, sorted ascending by \code{solar.time}, and
 #'   \code{day_start_hour}, \code{light_check_failed} (the days failing
 #'   the light-window check), and \code{fill_share} (see
-#'   \code{\link{mm_fill_gaps_2s}}) attributes, ready for
+#'   \code{\link{mm_fill_gaps_2s}}; every share is 0 when
+#'   \code{fill_gaps = FALSE}) attributes, ready for
 #'   \code{\link{mm_align_data_2s}}
 #' @importFrom unitted v u get_units
 #' @export
 mm_format_data_2s <- function(upstream, downstream, light,
+                              fill_gaps=FALSE,
                               max_gap_hours=mm_max_gap_hours_default,
-                              warn_fill_share=0.25,
+                              warn_fill_share=0.20,
                               day_start_hour=mm_day_start_2s) {
 
   mm_check_day_start_hour_2s(day_start_hour)
+  if(!is.logical(fill_gaps) || length(fill_gaps) != 1 || is.na(fill_gaps)) {
+    stop('fill_gaps must be TRUE or FALSE', call.=FALSE)
+  }
+  # checked even when fill_gaps is FALSE, so a bad value fails now rather than
+  # when filling is later switched on
+  mm_check_max_gap_hours(max_gap_hours)
+  mm_check_warn_fill_share(warn_fill_share)
+  if(!fill_gaps && (!missing(max_gap_hours) || !missing(warn_fill_share))) {
+    message('max_gap_hours and warn_fill_share are ignored because fill_gaps is FALSE')
+  }
 
   mm_check_required_cols(upstream, c('timestamp','DO.obs','DO.sat'), 'upstream')
   mm_check_required_cols(downstream, c('timestamp','DO.obs','DO.sat','temp.water','depth','travel.time'), 'downstream')
@@ -229,11 +247,18 @@ mm_format_data_2s <- function(upstream, downstream, light,
   # the numerator and the denominator are computed from a complete series;
   # interpolating the proportion afterwards could not repair the denominator,
   # which would still be short by the missing terms
-  out <- mm_fill_gaps_2s(
-    out, max_gap_hours=max_gap_hours, warn_fill_share=warn_fill_share,
-    day_start_hour=day_start_hour)
-  # taken now, since selecting the template columns below drops it
-  fill_share <- attr(out, 'fill_share')
+  if(fill_gaps) {
+    out <- mm_fill_gaps_2s(
+      out, max_gap_hours=max_gap_hours, warn_fill_share=warn_fill_share,
+      day_start_hour=day_start_hour)
+    # taken now, since selecting the template columns below drops it
+    fill_share <- attr(out, 'fill_share')
+  } else {
+    # nothing filled: every day gets a share of 0, so the output has the same
+    # shape either way
+    no_fills <- matrix(FALSE, nrow=nrow(out), ncol=0)
+    fill_share <- mm_fill_share_2s(out$solar.time, no_fills, round(1 / timestep_days), day_start_hour)
+  }
 
   # the light-window check needs raw light, so it runs before light becomes
   # the within-day proportion; alignment drops the failing days

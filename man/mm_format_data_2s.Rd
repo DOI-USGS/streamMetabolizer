@@ -9,8 +9,9 @@ mm_format_data_2s(
   upstream,
   downstream,
   light,
+  fill_gaps = FALSE,
   max_gap_hours = mm_max_gap_hours_default,
-  warn_fill_share = 0.25,
+  warn_fill_share = 0.2,
   day_start_hour = mm_day_start_2s
 )
 }
@@ -28,13 +29,18 @@ preceding travel time; they are used as given.}
 \code{timestamp} (POSIXct, UTC), \code{light} (raw light, a single
 value per timestep)}
 
-\item{max_gap_hours}{the gap-filling tolerance, in hours: runs of missing
-data spanning no more than this are interpolated, longer runs are left in
-place. Defaults to 1 hour and may not be set above 2.}
+\item{fill_gaps}{logical. If \code{TRUE}, interpolate short gaps; see the
+Gap filling section. Defaults to \code{FALSE}.}
 
-\item{warn_fill_share}{warn when more than this share of a day's values in
-any column was filled; see \code{\link{mm_fill_gaps_2s}}. Defaults to
-0.25; 1 turns the warning off.}
+\item{max_gap_hours}{the gap-filling tolerance, in hours; applies only
+when \code{fill_gaps = TRUE}. Runs of missing data spanning no more than
+this are interpolated, longer runs are left in place. Defaults to 1 hour
+and may not be set above 2.}
+
+\item{warn_fill_share}{applies only when \code{fill_gaps = TRUE}: warn when
+more than this share of a day's values in any column was filled; see
+\code{\link{mm_fill_gaps_2s}}. Defaults to 0.20; 1 turns the warning
+off.}
 
 \item{day_start_hour}{hour of the day, in [0, 24), at which each 24-hour
 two-station day begins; sets the day whose total light each proportion
@@ -48,7 +54,8 @@ a unitted data.frame with columns \code{solar.time},
   \code{travel.time}, sorted ascending by \code{solar.time}, and
   \code{day_start_hour}, \code{light_check_failed} (the days failing
   the light-window check), and \code{fill_share} (see
-  \code{\link{mm_fill_gaps_2s}}) attributes, ready for
+  \code{\link{mm_fill_gaps_2s}}; every share is 0 when
+  \code{fill_gaps = FALSE}) attributes, ready for
   \code{\link{mm_align_data_2s}}
 }
 \description{
@@ -68,11 +75,10 @@ package-convention column names (\code{timestamp}, \code{DO.obs},
 \code{DO.sat}, etc.).
 
 \code{downstream} sets the rows of the output: each downstream row within
-the shared deployment window is kept, and gap filling may add rows.
-\code{upstream} and \code{light} are matched to it by timestep bin, on
-the timestep detected from \code{downstream}; where either has no
-observation, its columns are \code{NA} unless the gap is short enough to
-fill.
+the shared deployment window is kept, and gap filling, if requested, may
+add rows. \code{upstream} and \code{light} are matched to it by timestep
+bin, on the timestep detected from \code{downstream}; where either has no
+observation, its columns are \code{NA} unless the gap is filled.
 
 All three inputs are trimmed to the window shared by \code{upstream} and
 \code{downstream}, with a message reporting how many rows of each were
@@ -96,8 +102,8 @@ through the year and breaks the regular timestep.
   upstream travel-time window, divided by that day's total light. Its
   units are set to \code{NA}, since the result is unitless. The proportion
   is \code{NA} for rows without upstream lead-in and for days that do not
-  fill their 24-hour window. Light still \code{NA} after gap filling
-  counts as zero in both the window sums and the day totals.
+  fill their 24-hour window. Light that is \code{NA} (after gap filling,
+  if requested) counts as zero in both the window sums and the day totals.
 
   Before that conversion, raw light is checked for days whose travel-time
   light windows reach a row in an earlier day with light above zero or
@@ -108,23 +114,27 @@ through the year and breaks the regular timestep.
  \code{travel.time} is the reach travel time, in
   days, for water arriving at the downstream station at each row's time.
   It sets both the upstream row paired with each downstream row and each
-  row's light window, rounded to whole timesteps. It is gap-filled like the
-  other columns; \code{NA} values that remain are an error when the data
-  are aligned or fitted.
+  row's light window, rounded to whole timesteps. With
+  \code{fill_gaps = TRUE} it is gap-filled like the other columns;
+  \code{NA} values that remain are an error when the data are aligned or
+  fitted.
 }
 
 \section{Gap filling}{
- brief interruptions in the record -- a sonde that
-  logged nothing for a few timesteps, or logged \code{NA} -- are bridged by
-  linear interpolation, so a day marred by a short dropout can be modeled
-  rather than discarded. Gaps longer than \code{max_gap_hours} are left in
-  place; see \code{\link{mm_fill_gaps_2s}} for how the days holding them
-  are dropped.
-  A warning lists days on which more than \code{warn_fill_share} of a
-  day's values were filled.
-  Filling happens here while \code{light} is still a raw per-timestep
+ Gaps are not filled by default. Set
+  \code{fill_gaps = TRUE} to bridge short interruptions -- a sonde that
+  logged nothing for a few timesteps, or logged \code{NA} -- by linear
+  interpolation; gaps longer than \code{max_gap_hours} are left in place.
+  Days with unfilled gaps in the oxygen, depth, or temperature columns are
+  dropped when the data are aligned or fitted; missing light counts as
+  zero (see the Light section). A warning lists days on which more than
+  \code{warn_fill_share} of a day's values were filled.
+
+  Filling here happens while \code{light} is still a raw per-timestep
   value, before the within-day proportion is computed -- the accurate
   order, since the proportion is then formed from a complete series
-  divided by a complete day total.
+  divided by a complete day total. For that reason, fill with
+  \code{fill_gaps = TRUE} rather than by calling
+  \code{\link{mm_fill_gaps_2s}} on this function's output.
 }
 

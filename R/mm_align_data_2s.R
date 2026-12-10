@@ -10,8 +10,9 @@ NULL
 #' not fill their 24-hour window are dropped with a message and recorded in
 #' the result's \code{removed} attribute.
 #'
-#' Gaps are not filled here. When data have gaps, call
-#' \code{\link{mm_fill_gaps_2s}} first.
+#' Gaps are not filled here. To fill them, use \code{fill_gaps = TRUE} in
+#' \code{\link{mm_format_data_2s}}, or call \code{\link{mm_fill_gaps_2s}}
+#' first on data formatted by hand.
 #'
 #' @section Two-station day window: Two-station days run 24 hours from
 #'   \code{day_start_hour}, 06:00-06:00 by default. The one-station models'
@@ -85,7 +86,9 @@ mm_align_data_2s <- function(data, day_start_hour=mm_day_start_2s) {
       'so use the same value for both'), call.=FALSE)
   }
   mm_stop_if_na_travel_time_2s(
-    data, 'fill it (mm_fill_gaps_2s() bridges short gaps) or remove those rows before aligning',
+    data, paste0(
+      'fill short gaps (mm_format_data_2s(fill_gaps = TRUE), or mm_fill_gaps_2s() ',
+      'for data formatted by hand) or remove those rows before aligning'),
     day_start_hour)
 
   data <- mm_validate_data(data, NULL, 'metab_bayes_2s')$data

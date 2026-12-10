@@ -35,8 +35,9 @@ not fill their 24-hour window are dropped with a message and recorded in
 the result's \code{removed} attribute.
 }
 \details{
-Gaps are not filled here. When data have gaps, call
-\code{\link{mm_fill_gaps_2s}} first.
+Gaps are not filled here. To fill them, use \code{fill_gaps = TRUE} in
+\code{\link{mm_format_data_2s}}, or call \code{\link{mm_fill_gaps_2s}}
+first on data formatted by hand.
 }
 \section{Two-station day window}{
  Two-station days run 24 hours from

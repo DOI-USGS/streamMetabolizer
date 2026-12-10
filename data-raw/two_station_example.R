@@ -1,5 +1,5 @@
 # Builds data/two_station_example.rda by formatting two_station_raw_example
-# with mm_format_data_2s(), default arguments. Not run automatically as part of
+# with mm_format_data_2s(), gap filling on, otherwise default arguments. Not run automatically as part of
 # the package build/check; run manually (with the package root as the working
 # directory, after devtools::load_all()) whenever the example dataset needs to
 # be regenerated, and after data-raw/two_station_raw_example.R.
@@ -17,6 +17,6 @@
 load(file.path('data', 'two_station_raw_example.rda'))
 raw <- two_station_raw_example
 
-two_station_example <- mm_format_data_2s(raw$upstream, raw$downstream, raw$light)
+two_station_example <- mm_format_data_2s(raw$upstream, raw$downstream, raw$light, fill_gaps=TRUE)
 
 usethis::use_data(two_station_example, overwrite=TRUE, compress='xz')

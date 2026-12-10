@@ -203,7 +203,7 @@ test_that("rows inserted by gap filling land exactly on the grid", {
     timestamp=stamps, DO.obs=8, DO.sat=9, temp.water=10, depth=1, travel.time=0.01)[-(100:102), ]
   upstream <- data.frame(timestamp=stamps, DO.obs=8, DO.sat=9)
   light <- data.frame(timestamp=stamps, light=1)
-  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light, warn_fill_share=1))
+  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light, fill_gaps=TRUE, warn_fill_share=1))
   expect_equal(nrow(out), 200)
   expect_true(all(as.numeric(v(out$solar.time)) %% (15 * 60) == 0))
 })
@@ -219,7 +219,7 @@ test_that("only whole-second timesteps are supported; 5-minute data works", {
     timestamp=stamps, DO.obs=8, DO.sat=9, temp.water=10, depth=1, travel.time=0.01)[-(100:102), ]
   upstream <- data.frame(timestamp=stamps, DO.obs=8, DO.sat=9)
   light <- data.frame(timestamp=stamps, light=1)
-  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light, warn_fill_share=1))
+  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light, fill_gaps=TRUE, warn_fill_share=1))
   expect_equal(nrow(out), 300)
   expect_true(all(as.numeric(v(out$solar.time)) %% (5 * 60) == 0))
 })
@@ -551,7 +551,7 @@ test_that("mm_format_data_2s fills gaps before converting light to a proportion"
   # remove 3 timesteps from every input, as a real sensor outage would
   hole <- 100:102
   gappy <- suppressMessages(mm_format_data_2s(
-    up[-hole, ], down[-hole, ], lit[-hole, ]))
+    up[-hole, ], down[-hole, ], lit[-hole, ], fill_gaps=TRUE))
 
   expect_equal(nrow(gappy), nrow(full))
   expect_equal(unitted::v(gappy$solar.time), unitted::v(full$solar.time))
@@ -568,7 +568,7 @@ test_that("on the real two_station_raw_example, the fill-share table and warning
   threshold <- formals(mm_format_data_2s)$warn_fill_share
   warned <- character(0)
   dat <- withCallingHandlers(
-    suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light)),
+    suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light, fill_gaps=TRUE)),
     warning=function(w) {
       warned <<- c(warned, conditionMessage(w))
       invokeRestart('muffleWarning')
@@ -601,7 +601,7 @@ test_that("on the real two_station_raw_example, the fill-share table and warning
 test_that("the fill-share threshold reaches filling through mm_format_data_2s()", {
   raw <- two_station_raw_example
   expect_warning(
-    suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light, warn_fill_share=1)),
+    suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light, fill_gaps=TRUE, warn_fill_share=1)),
     NA)
 })
 
@@ -609,14 +609,14 @@ test_that("filling lets more days of the real two_station_raw_example through th
   raw <- two_station_raw_example
   dat <- formatted_raw_example_2s()$data
   unfilled <- suppressMessages(mm_format_data_2s(
-    raw$upstream, raw$downstream, raw$light, max_gap_hours=15/60, warn_fill_share=1))
+    raw$upstream, raw$downstream, raw$light, fill_gaps=FALSE))
   expect_gt(nrow(dat), nrow(unfilled))
 
   n_days <- function(d) suppressMessages(mm_align_2s(unitted::v(d), day_start_hour=mm_day_start_2s))$n_days
   expect_gt(n_days(dat), n_days(unfilled))
 })
 
-test_that("filling formatted data again drops the light-window record, so alignment skips the check", {
+test_that("filling formatted data drops the light-window record, so alignment skips the check", {
   raw <- as_raw_2s(make_2day_lit_boundary_data())
   out <- suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light))
   expect_false(is.null(attr(out, 'light_check_failed')))

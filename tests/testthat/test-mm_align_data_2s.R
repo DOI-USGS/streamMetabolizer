@@ -76,7 +76,7 @@ test_that("each aligned row pairs downstream values with the upstream values one
 test_that("NA travel.time is rejected with the affected dates", {
   dat <- make_2day_2station_data()
   dat$travel.time[c(100, 400)] <- NA
-  expect_error(mm_align_data_2s(dat), "travel.time is NA on 2050-06-01, 2050-06-02; fill it")
+  expect_error(mm_align_data_2s(dat), "travel.time is NA on 2050-06-01, 2050-06-02; fill short gaps")
 })
 
 test_that("errors from mm_align_data_2s() name no internal function", {

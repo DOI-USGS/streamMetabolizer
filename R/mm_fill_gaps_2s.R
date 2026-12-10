@@ -74,9 +74,10 @@ mm_check_warn_fill_share <- function(warn_fill_share) {
 #' that test is off). \code{NA} in \code{travel.time} is an error in
 #' \code{\link{mm_align_data_2s}}.
 #'
-#' When data have gaps, call this before \code{\link{mm_align_data_2s}}.
-#' Output of \code{\link{mm_format_data_2s}} is already filled at the
-#' \code{max_gap_hours} passed to \code{\link{mm_format_data_2s}}.
+#' Gaps are filled only on request. For data from
+#' \code{\link{mm_format_data_2s}}, request it there with
+#' \code{fill_gaps = TRUE}, which fills while light is still raw. For data
+#' formatted by hand, call this before \code{\link{mm_align_data_2s}}.
 #'
 #' A gap can be a missing row (no observation at a timestep bin) or a
 #' missing value (a row exists but a column is \code{NA}); both are treated
@@ -86,8 +87,8 @@ mm_check_warn_fill_share <- function(warn_fill_share) {
 #' interpolation needs observations on both sides.
 #'
 #' Interpolating \code{light} that is already a within-day proportion is
-#' less accurate than filling raw light, as \code{\link{mm_format_data_2s}}
-#' does.
+#' less accurate than filling raw light, as
+#' \code{\link[=mm_format_data_2s]{mm_format_data_2s(fill_gaps = TRUE)}} does.
 #'
 #' @section Heavily filled days: Filling never drops a day. When this call
 #'   fills any values, a single warning lists the days in \code{fill_share}
@@ -107,7 +108,7 @@ mm_check_warn_fill_share <- function(warn_fill_share) {
 #'   data spanning no more than this are interpolated, longer runs are left in
 #'   place. Defaults to 1 hour and may not be set above 2.
 #' @param warn_fill_share warn when more than this share of a day's values in
-#'   any column was filled. A number above 0 and at most 1; defaults to 0.25,
+#'   any column was filled. A number above 0 and at most 1; defaults to 0.20,
 #'   and 1 turns the warning off.
 #' @param day_start_hour hour of the day, in [0, 24), at which each 24-hour
 #'   two-station day begins, used to group filled values into days.
@@ -135,7 +136,7 @@ mm_check_warn_fill_share <- function(warn_fill_share) {
 #' @importFrom unitted u v is.unitted get_units
 #' @export
 mm_fill_gaps_2s <- function(data, max_gap_hours=mm_max_gap_hours_default,
-                            warn_fill_share=0.25, day_start_hour=NULL) {
+                            warn_fill_share=0.20, day_start_hour=NULL) {
 
   mm_check_max_gap_hours(max_gap_hours)
   mm_check_warn_fill_share(warn_fill_share)

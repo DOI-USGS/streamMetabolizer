@@ -59,7 +59,8 @@ Example input for fitting a two-station (upstream/downstream, Variable Flow
 Two-Station) metabolism model with \code{\link{metab_bayes_2s}}, for a
 reach of the Colorado River in Glen Canyon. It is
 \code{\link{two_station_raw_example}} formatted by
-\code{\link{mm_format_data_2s}} with its default arguments.
+\code{\link{mm_format_data_2s}} with \code{fill_gaps = TRUE} and
+otherwise default arguments.
 }
 \details{
 The record runs from 2008-03-01 19:00 to 2011-01-20 05:45 mean solar time

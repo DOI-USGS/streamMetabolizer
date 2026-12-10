@@ -4,7 +4,8 @@
 #' Two-Station) metabolism model with \code{\link{metab_bayes_2s}}, for a
 #' reach of the Colorado River in Glen Canyon. It is
 #' \code{\link{two_station_raw_example}} formatted by
-#' \code{\link{mm_format_data_2s}} with its default arguments.
+#' \code{\link{mm_format_data_2s}} with \code{fill_gaps = TRUE} and
+#' otherwise default arguments.
 #'
 #' The record runs from 2008-03-01 19:00 to 2011-01-20 05:45 mean solar time
 #' at a 15-minute timestep and includes gaps, some lasting days. Short gaps are
@@ -76,8 +77,9 @@
 #' The unformatted input from which \code{\link{two_station_example}} is
 #' built: separate upstream, downstream, and light tables, not joined or
 #' gap-filled, with light still as raw values rather than the within-day
-#' proportion. Pass the three tables to \code{\link{mm_format_data_2s}} to
-#' produce \code{\link{two_station_example}}.
+#' proportion. Pass the three tables to \code{\link{mm_format_data_2s}},
+#' with \code{fill_gaps = TRUE}, to produce
+#' \code{\link{two_station_example}}.
 #'
 #' The upstream and downstream oxygen values at a given timestamp are
 #' contemporaneous observations; the upstream travel-time shift is applied

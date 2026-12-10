@@ -38,8 +38,9 @@ two_station_raw_example
 The unformatted input from which \code{\link{two_station_example}} is
 built: separate upstream, downstream, and light tables, not joined or
 gap-filled, with light still as raw values rather than the within-day
-proportion. Pass the three tables to \code{\link{mm_format_data_2s}} to
-produce \code{\link{two_station_example}}.
+proportion. Pass the three tables to \code{\link{mm_format_data_2s}},
+with \code{fill_gaps = TRUE}, to produce
+\code{\link{two_station_example}}.
 }
 \details{
 The upstream and downstream oxygen values at a given timestamp are

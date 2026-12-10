@@ -44,9 +44,9 @@ utils::globalVariables(c(".", "metab_50pct", "DO.mod.down"))
 #'   \code{get_specs(mm)$aligned_light_check}. A message notes when the
 #'   check was not applied.
 #'
-#'   The fit does not fill gaps. Fill before aligning with
-#'   \code{\link{mm_fill_gaps_2s}} (data from \code{\link{mm_format_data_2s}}
-#'   is already filled).
+#'   The fit does not fill gaps. To fill, use \code{fill_gaps = TRUE} in
+#'   \code{\link{mm_format_data_2s}}, or \code{\link{mm_fill_gaps_2s}} on
+#'   data formatted by hand, before aligning.
 #'
 #' @param data an \code{aligned_2s} data.frame, as returned by
 #'   \code{\link{mm_align_data_2s}} or \code{\link{mm_as_aligned_2s}}: one row

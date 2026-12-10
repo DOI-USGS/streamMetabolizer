@@ -158,7 +158,7 @@ test_that("a downstream timestamp with no matching upstream/light bin is interpo
     make_hourly("2050-06-01 00:00:00", 8, light=1:8 * 10), drop)
 
   one <- as.POSIXct("2050-06-01 02:00:00", tz="UTC")
-  out <- suppressMessages(mm_format_data_2s(make_up(one), downstream, make_lt(one)))
+  out <- suppressMessages(mm_format_data_2s(make_up(one), downstream, make_lt(one), fill_gaps=TRUE))
 
   # the row is still there and no longer NA: it is interpolated from its
   # neighbours (DO.obs.up 2 and 4 bracket the missing 3)
@@ -170,13 +170,54 @@ test_that("a downstream timestamp with no matching upstream/light bin is interpo
   # two consecutive missing bins exceed the tolerance, so the unmatched bin
   # is NA, never a lost row
   two <- one + as.difftime(c(0, 1), units="hours")
-  out2 <- suppressMessages(mm_format_data_2s(make_up(two), downstream, make_lt(two)))
+  out2 <- suppressMessages(mm_format_data_2s(make_up(two), downstream, make_lt(two), fill_gaps=TRUE))
 
   expect_equal(nrow(out2), 8)
   gap_rows <- which(v(out2$solar.time) %in% two)
   expect_true(all(is.na(v(out2$DO.obs.up)[gap_rows])))
   expect_true(all(is.na(v(out2$DO.sat.up)[gap_rows])))
   expect_false(any(is.na(v(out2$DO.obs.up)[-gap_rows])))
+})
+
+test_that("gaps are not filled by default", {
+  # the same one-bin gap that fill_gaps=TRUE bridges stays NA, and every share
+  # in the fill-share table is 0
+  downstream <- make_hourly("2050-06-01 00:00:00", 8, DO.obs=1:8, DO.sat=1:8 + 10,
+                             temp.water=20, depth=0.5, travel.time=0.01)
+  one <- as.POSIXct("2050-06-01 02:00:00", tz="UTC")
+  upstream <- make_hourly("2050-06-01 00:00:00", 8, DO.obs=1:8, DO.sat=1:8 + 10)
+  upstream <- upstream[upstream$timestamp != one, ]
+  light <- make_hourly("2050-06-01 00:00:00", 8, light=1:8 * 10)
+
+  expect_no_message(out <- mm_format_data_2s(upstream, downstream, light), message='filling gaps')
+  expect_equal(nrow(out), 8)
+  gap_row <- which(v(out$solar.time) == one)
+  expect_true(is.na(v(out$DO.obs.up)[gap_row]))
+  expect_true(is.na(v(out$DO.sat.up)[gap_row]))
+  expect_true(all(attr(out, 'fill_share')$share == 0))
+  # same as filling with a tolerance too short to bridge any gap
+  zero_bins <- suppressMessages(mm_format_data_2s(upstream, downstream, light, fill_gaps=TRUE, max_gap_hours=1/60))
+  expect_identical(out, zero_bins)
+
+  expect_error(mm_format_data_2s(upstream, downstream, light, fill_gaps=NA), 'fill_gaps must be TRUE or FALSE')
+  expect_error(mm_format_data_2s(upstream, downstream, light, fill_gaps=1), 'fill_gaps must be TRUE or FALSE')
+})
+
+test_that("gap-filling arguments set while fill_gaps is FALSE are reported as ignored", {
+  downstream <- make_hourly("2050-06-01 00:00:00", 8, DO.obs=1:8, DO.sat=1:8 + 10,
+                             temp.water=20, depth=0.5, travel.time=0.01)
+  upstream <- make_hourly("2050-06-01 00:00:00", 8, DO.obs=1:8, DO.sat=1:8 + 10)
+  light <- make_hourly("2050-06-01 00:00:00", 8, light=1:8 * 10)
+  ignored <- 'ignored because fill_gaps is FALSE'
+
+  expect_message(mm_format_data_2s(upstream, downstream, light, max_gap_hours=0.5), ignored)
+  expect_message(mm_format_data_2s(upstream, downstream, light, warn_fill_share=0.5), ignored)
+  expect_no_message(mm_format_data_2s(upstream, downstream, light), message=ignored)
+  expect_no_message(
+    mm_format_data_2s(upstream, downstream, light, fill_gaps=TRUE, max_gap_hours=0.5, warn_fill_share=0.5),
+    message=ignored)
+  # still validated, so a bad value fails before filling is switched on
+  expect_error(suppressMessages(mm_format_data_2s(upstream, downstream, light, max_gap_hours=3)), "max_gap_hours")
 })
 
 test_that("the timestep is taken from downstream alone, so a coarser upstream/light is binned onto downstream's grid", {
@@ -196,7 +237,7 @@ test_that("the timestep is taken from downstream alone, so a coarser upstream/li
   upstream <- make_2hourly("2050-06-01 00:00:00", 5, DO.obs=c(100,102,104,106,108), DO.sat=200)
   light <- make_2hourly("2050-06-01 00:00:00", 5, light=c(10,12,14,16,18))
 
-  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light))
+  out <- suppressMessages(mm_format_data_2s(upstream, downstream, light, fill_gaps=TRUE))
 
   # downstream's row structure is preserved exactly
   expect_equal(nrow(out), 9)
@@ -254,7 +295,7 @@ test_that("mm_format_data_2s() output carries the fill-share table, one row per 
   days <- unique(mm_date_2s(unitted::v(dat$solar.time), mm_day_start_2s))
   expect_equal(nrow(fill_share), 964)
   expect_equal(fill_share$date, sort(days))
-  expect_equal(sum(fill_share$share > 0.25), 6)
+  expect_equal(sum(fill_share$share > formals(mm_format_data_2s)$warn_fill_share), 8)
 })
 
 test_that("a user's own already-formatted data (not built via mm_format_data_2s) passes validation independently", {

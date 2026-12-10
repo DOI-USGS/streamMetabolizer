@@ -251,7 +251,7 @@ formatted_raw_example_2s <- local({
     if(is.null(cached)) {
       raw <- two_station_raw_example
       msgs <- testthat::capture_messages(
-        out <- mm_format_data_2s(raw$upstream, raw$downstream, raw$light, warn_fill_share=1))
+        out <- mm_format_data_2s(raw$upstream, raw$downstream, raw$light, fill_gaps=TRUE, warn_fill_share=1))
       cached <<- list(data=out, messages=msgs)
     }
     cached
