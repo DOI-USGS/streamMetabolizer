@@ -45,8 +45,11 @@ NULL
 #'   upstream travel-time window, divided by that day's total light. Its
 #'   units are set to \code{NA}, since the result is unitless. The proportion
 #'   is \code{NA} for rows without upstream lead-in and for days that do not
-#'   fill their 24-hour window. Light that is \code{NA} (after gap filling,
-#'   if requested) counts as zero in both the window sums and the day totals.
+#'   fill their 24-hour window. Raw light that is \code{NA} (after gap
+#'   filling, if requested) drops its own day when the data are fitted, and
+#'   drops the next day when the data are aligned if it falls in that day's
+#'   travel-time light windows. Light recorded as \code{NA} in darkness
+#'   should be set to 0 before formatting.
 #'
 #'   Before that conversion, raw light is checked for days whose travel-time
 #'   light windows reach a row in an earlier day with light above zero or
@@ -61,11 +64,11 @@ NULL
 #'   fitted.
 #'
 #' @section Gap filling: Gaps are not filled by default. Set
-#'   \code{fill_gaps = TRUE} to bridge short interruptions by linear
-#'   interpolation; gaps longer than \code{max_gap_hours} are left in place.
-#'   Days with unfilled gaps in the oxygen, depth, or temperature columns are
-#'   dropped when the data are aligned or fitted; missing light counts as
-#'   zero (see the Light section). A warning lists days on which more than
+#'   \code{fill_gaps = TRUE} to bridge short interruptions (missing
+#'   timesteps or \code{NA} values) by linear interpolation; gaps longer
+#'   than \code{max_gap_hours} are left in place. Days with unfilled gaps in
+#'   any column other than \code{travel.time}, light included, are dropped
+#'   when the data are aligned or fitted. A warning lists days on which more than
 #'   \code{warn_fill_share} of a day's values were filled.
 #'
 #'   Filling here happens while \code{light} is still a raw per-timestep
@@ -258,6 +261,21 @@ mm_format_data_2s <- function(upstream, downstream, light,
     # shape either way
     no_fills <- matrix(FALSE, nrow=nrow(out), ncol=0)
     fill_share <- mm_fill_share_2s(out$solar.time, no_fills, round(1 / timestep_days), day_start_hour)
+  }
+
+  # light still NA here makes its day's proportions NA, so the fit drops the
+  # day; warn now, since darkness logged as NA can be fixed before formatting
+  na_light <- is.na(out$light)
+  if(any(na_light)) {
+    na_dates <- sort(unique(mm_date_2s(out$solar.time[na_light], day_start_hour)))
+    listed <- utils::head(as.character(na_dates), 10)
+    warning(paste0(
+      'light is NA on ', sum(na_light), ' row(s), on ', length(na_dates), ' day(s): ',
+      paste(listed, collapse=', '),
+      if(length(na_dates) > length(listed)) paste0(', and ', length(na_dates) - length(listed), ' more') else '',
+      '. Days with missing light (and possibly the day after) will be dropped when ',
+      'fitted. Light recorded as NA in darkness should be set to 0 before formatting.'),
+      call.=FALSE)
   }
 
   # the light-window check needs raw light, so it runs before light becomes

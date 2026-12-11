@@ -23,7 +23,9 @@ two-station day begins.}
 \value{
 a numeric vector, the same length as \code{solar.time}, of the
   within-day light proportion, or \code{NA} where \code{solar.time} lacks
-  lead-in or falls in an incomplete 24-hour day.
+  lead-in or falls in an incomplete 24-hour day, where any light value in
+  its window or its day is \code{NA}, or where a row of its window is
+  missing.
 }
 \description{
 Converts a single, already-combined light value per timestep into the
@@ -37,7 +39,7 @@ timestep, divided by that day's total light sum. See
 Reuses \code{\link{mm_lag_2s}} for the per-row lag, window-start index,
 and lead-in test, so this function's window can't drift from
 \code{\link{mm_align_2s}}'s definition of the same lag. Rows lacking
-lead-in (\code{shift_idx < 1}) get \code{NA} rather than a value computed
+lead-in (\code{shift_idx} is \code{NA}) get \code{NA} rather than a value computed
 from a truncated window.
 }
 \section{Day-sum denominator}{
@@ -56,11 +58,10 @@ from a truncated window.
 
 \section{Snap-to-bin requirement}{
  \code{\link{mm_lag_2s}} matches rows by
-  timestep bin, so a missing bin inside a light-sum window simply
-  contributes no term, and a missing bin at a window's start yields
-  \code{NA} via \code{has_leadin} -- both without special-casing here.
-  This function does not itself check that \code{solar.time} sits on a
-  bin grid; \code{\link{mm_lag_2s}} does.
+  timestep bin, so a row missing from a light-sum window, whether at its
+  start or inside it, gives \code{NA} rather than a sum short by the
+  missing terms. This function does not itself check that
+  \code{solar.time} sits on a bin grid; \code{\link{mm_lag_2s}} does.
 }
 
 \keyword{internal}

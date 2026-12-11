@@ -102,8 +102,11 @@ through the year and breaks the regular timestep.
   upstream travel-time window, divided by that day's total light. Its
   units are set to \code{NA}, since the result is unitless. The proportion
   is \code{NA} for rows without upstream lead-in and for days that do not
-  fill their 24-hour window. Light that is \code{NA} (after gap filling,
-  if requested) counts as zero in both the window sums and the day totals.
+  fill their 24-hour window. Raw light that is \code{NA} (after gap
+  filling, if requested) drops its own day when the data are fitted, and
+  drops the next day when the data are aligned if it falls in that day's
+  travel-time light windows. Light recorded as \code{NA} in darkness
+  should be set to 0 before formatting.
 
   Before that conversion, raw light is checked for days whose travel-time
   light windows reach a row in an earlier day with light above zero or
@@ -122,12 +125,11 @@ through the year and breaks the regular timestep.
 
 \section{Gap filling}{
  Gaps are not filled by default. Set
-  \code{fill_gaps = TRUE} to bridge short interruptions -- a sonde that
-  logged nothing for a few timesteps, or logged \code{NA} -- by linear
-  interpolation; gaps longer than \code{max_gap_hours} are left in place.
-  Days with unfilled gaps in the oxygen, depth, or temperature columns are
-  dropped when the data are aligned or fitted; missing light counts as
-  zero (see the Light section). A warning lists days on which more than
+  \code{fill_gaps = TRUE} to bridge short interruptions (missing
+  timesteps or \code{NA} values) by linear interpolation; gaps longer
+  than \code{max_gap_hours} are left in place. Days with unfilled gaps in
+  any column other than \code{travel.time}, light included, are dropped
+  when the data are aligned or fitted. A warning lists days on which more than
   \code{warn_fill_share} of a day's values were filled.
 
   Filling here happens while \code{light} is still a raw per-timestep

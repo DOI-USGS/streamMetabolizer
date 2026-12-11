@@ -744,7 +744,7 @@ prepdata_bayes_2s <- function(data, specs=NULL) {
 #' Reuses \code{\link{mm_lag_2s}} for the per-row lag, window-start index,
 #' and lead-in test, so this function's window can't drift from
 #' \code{\link{mm_align_2s}}'s definition of the same lag. Rows lacking
-#' lead-in (\code{shift_idx < 1}) get \code{NA} rather than a value computed
+#' lead-in (\code{shift_idx} is \code{NA}) get \code{NA} rather than a value computed
 #' from a truncated window.
 #'
 #' @section Day-sum denominator: the daily total in the denominator uses the
@@ -760,11 +760,10 @@ prepdata_bayes_2s <- function(data, specs=NULL) {
 #'   \code{NA} rather than a proportion computed from a partial sum.
 #'
 #' @section Snap-to-bin requirement: \code{\link{mm_lag_2s}} matches rows by
-#'   timestep bin, so a missing bin inside a light-sum window simply
-#'   contributes no term, and a missing bin at a window's start yields
-#'   \code{NA} via \code{has_leadin} -- both without special-casing here.
-#'   This function does not itself check that \code{solar.time} sits on a
-#'   bin grid; \code{\link{mm_lag_2s}} does.
+#'   timestep bin, so a row missing from a light-sum window, whether at its
+#'   start or inside it, gives \code{NA} rather than a sum short by the
+#'   missing terms. This function does not itself check that
+#'   \code{solar.time} sits on a bin grid; \code{\link{mm_lag_2s}} does.
 #'
 #' @param solar.time POSIXct vector of timestamps, in UTC, sorted ascending,
 #'   already snapped to a single nominal timestep via
@@ -777,7 +776,9 @@ prepdata_bayes_2s <- function(data, specs=NULL) {
 #'   two-station day begins.
 #' @return a numeric vector, the same length as \code{solar.time}, of the
 #'   within-day light proportion, or \code{NA} where \code{solar.time} lacks
-#'   lead-in or falls in an incomplete 24-hour day.
+#'   lead-in or falls in an incomplete 24-hour day, where any light value in
+#'   its window or its day is \code{NA}, or where a row of its window is
+#'   missing.
 #' @keywords internal
 mm_lag_light_2s <- function(solar.time, light, travel.time, day_start_hour) {
 
@@ -786,21 +787,23 @@ mm_lag_light_2s <- function(solar.time, light, travel.time, day_start_hour) {
   n_total <- length(light)
 
   # per-row window sum; window width varies row to row with travel.time, so
-  # this can't be a fixed-width rolling sum
+  # this can't be a fixed-width rolling sum. Missing light, as an NA value or
+  # as a row absent from the window (fewer rows than lag + 1), makes the row
+  # NA rather than counting as zero
   window_sum <- vapply(seq_len(n_total), function(i) {
-    if(!lagged$has_leadin[i]) return(NA_real_)
-    sum(light[lagged$shift_idx[i]:i], na.rm=TRUE)
+    if(!lagged$has_leadin[i] || i - lagged$shift_idx[i] != lagged$lag[i]) return(NA_real_)
+    sum(light[lagged$shift_idx[i]:i])
   }, numeric(1))
 
   # day total (mm_date_2s(), same day window as mm_align_2s()), NA'd
   # out for any day that doesn't fill the nominal timestep count (see the
-  # roxygen section on the day-sum denominator)
+  # roxygen section on the day-sum denominator) or has any NA light
   day_total <- '.dplyr.var'
   day <- mm_date_2s(solar.time, day_start_hour)
   expected_n <- round(1 / lagged$timestep_days)
   day_totals <- tibble::tibble(day=day, light=light) %>%
     group_by(day) %>%
-    mutate(day_total=ifelse(n() == expected_n, sum(light, na.rm=TRUE), NA_real_)) %>%
+    mutate(day_total=ifelse(n() == expected_n, sum(light), NA_real_)) %>%
     ungroup() %>%
     pull(day_total)
 

@@ -170,7 +170,9 @@ test_that("a downstream timestamp with no matching upstream/light bin is interpo
   # two consecutive missing bins exceed the tolerance, so the unmatched bin
   # is NA, never a lost row
   two <- one + as.difftime(c(0, 1), units="hours")
-  out2 <- suppressMessages(mm_format_data_2s(make_up(two), downstream, make_lt(two), fill_gaps=TRUE))
+  expect_warning(
+    out2 <- suppressMessages(mm_format_data_2s(make_up(two), downstream, make_lt(two), fill_gaps=TRUE)),
+    "light is NA on 2 row\\(s\\)")
 
   expect_equal(nrow(out2), 8)
   gap_rows <- which(v(out2$solar.time) %in% two)
@@ -314,4 +316,46 @@ test_that("a user's own already-formatted data (not built via mm_format_data_2s)
 test_that("the formatted example's timestamps fall exactly on the 15-minute grid", {
   stamps <- as.numeric(v(two_station_example$solar.time))
   expect_true(all(stamps %% (15 * 60) == 0))
+})
+
+# missing light -----------------------------------------------------------
+
+# two full 06:00-06:00 days of 5-minute data, dark at night, formatted, aligned,
+# and passed through the default day tests. light_na gives the times whose raw
+# light is NA
+format_and_filter_2s <- function(light_na=NULL, ...) {
+  raw <- as_raw_2s(make_2station_data(n=3 + 2 * 288))
+  raw$light$light[raw$light$timestamp %in% light_na] <- NA
+  out <- suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light, ...))
+  suppressMessages(mm_filter_valid_days_2s(mm_align_data_2s(out)))
+}
+
+test_that("a day with missing light is dropped, and other days are unchanged", {
+  noon <- as.POSIXct("2050-06-02 12:00:00", tz="UTC")
+  expect_warning(
+    gappy <- format_and_filter_2s(noon),
+    "light is NA on 1 row\\(s\\), on 1 day\\(s\\): 2050-06-02\\. Days with missing light \\(and possibly the day after\\) will be dropped when fitted")
+  complete <- format_and_filter_2s()
+
+  expect_equal(gappy$removed$date, as.Date("2050-06-02"))
+  expect_equal(gappy$removed$errors, "NAs in light")
+  expect_identical(
+    as.data.frame(gappy$data)[gappy$data$date == as.Date("2050-06-01"), ],
+    as.data.frame(complete$data)[complete$data$date == as.Date("2050-06-01"), ])
+
+  # filled while light is raw, the same gap keeps the day
+  expect_no_warning(filled <- format_and_filter_2s(noon, fill_gaps=TRUE))
+  expect_equal(nrow(filled$removed), 0)
+  expect_equal(unique(filled$data$date), as.Date(c("2050-06-01", "2050-06-02")))
+  expect_identical(filled$data$light, complete$data$light)
+
+  # nighttime NA too long to fill (22:00-23:55, past the default one-hour
+  # max_gap_hours) stays NA and still drops the day
+  night <- as.POSIXct("2050-06-02 22:00:00", tz="UTC") +
+    as.difftime((0:23) * 5, units="mins")
+  expect_warning(
+    unfilled <- format_and_filter_2s(night, fill_gaps=TRUE),
+    "Light recorded as NA in darkness should be set to 0 before formatting", fixed=TRUE)
+  expect_equal(unfilled$removed$date, as.Date("2050-06-02"))
+  expect_equal(unfilled$removed$errors, "NAs in light")
 })

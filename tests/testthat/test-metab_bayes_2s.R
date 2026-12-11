@@ -181,6 +181,24 @@ test_that("an incomplete 06:00-06:00 day (including a trailing partial day) gets
   expect_true(all(is.na(out[51:55])))
 })
 
+test_that("a light window crossing a missing row gives NA, not a sum short by that row", {
+  # hourly lead-in from 04:00 with the 05:00 row missing, then one full
+  # 06:00-06:00 day; 3-hour travel time -> lag=3, window width 4 rows
+  solar.time <- seq(
+    as.POSIXct("2050-06-01 04:00:00", tz="UTC"),
+    as.POSIXct("2050-06-02 05:00:00", tz="UTC"),
+    by="1 hour")
+  solar.time <- solar.time[solar.time != as.POSIXct("2050-06-01 05:00:00", tz="UTC")]
+  n <- length(solar.time)
+  out <- mm_lag_light_2s(solar.time, rep(1, n), rep(3/24, n), day_start_hour=mm_day_start_2s)
+
+  hour <- format(solar.time, "%Y-%m-%d %H:%M")
+  # 07:00's window starts at 04:00, which exists, but skips the missing 05:00
+  expect_true(is.na(out[hour == "2050-06-01 07:00"]))
+  # 09:00's window, 06:00-09:00, is whole
+  expect_equal(out[hour == "2050-06-01 09:00"], 4/24)
+})
+
 test_that("mm_align_2s() and mm_lag_light_2s() agree on day boundaries", {
   # A day mm_align_2s() marks complete must never have NA light.
   #

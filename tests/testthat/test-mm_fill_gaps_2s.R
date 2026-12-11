@@ -505,10 +505,9 @@ test_that("an over-tolerance gap still costs its day", {
 
 # light: filling before normalizing -----------------------------------------
 
-test_that("filling raw light before normalizing removes mm_lag_light_2s's na.rm bias", {
-  # mm_lag_light_2s() sums with na.rm=TRUE in both the travel-time window and
-  # the day total, which silently treats a missing light reading as darkness
-  # rather than as missing. Filling the raw series first makes na.rm a no-op.
+test_that("filling raw light before normalizing recovers a day that missing light makes NA", {
+  # a missing light reading makes every proportion in its day NA, rather than
+  # being counted as darkness; filling the raw series first restores the day
   n <- 26
   solar.time <- as.POSIXct("2050-06-01 04:00:00", tz="UTC") +
     as.difftime((0:(n - 1)) * 1, units="hours")
@@ -520,15 +519,14 @@ test_that("filling raw light before normalizing removes mm_lag_light_2s's na.rm 
   # one missing reading inside the complete 06:00-06:00 day
   gappy <- light
   gappy[10] <- NA
-  biased <- mm_lag_light_2s(solar.time, gappy, travel.time, day_start_hour=mm_day_start_2s)
+  gappy_out <- mm_lag_light_2s(solar.time, gappy, travel.time, day_start_hour=mm_day_start_2s)
 
-  # na.rm=TRUE drops the missing term from the day total (24 rows x 12 = 288
-  # becomes 276), so every row of the day is divided by too small a number
-  expect_equal(unname(biased[3]), 36 / 276)
+  # rows 3:26 are the complete day; all of it is NA, not divided by a short
+  # total
+  expect_true(all(is.na(gappy_out[3:26])))
   expect_equal(unname(complete[3]), 36 / 288)
-  expect_gt(biased[3], complete[3]) # inflated, not merely different
 
-  # filling the raw series restores the correct denominator everywhere
+  # filling the raw series restores every proportion
   dat <- data.frame(
     solar.time=solar.time, light=gappy, travel.time=travel.time)
   filled <- suppressMessages(mm_fill_gaps_2s(dat, max_gap_hours=2))
