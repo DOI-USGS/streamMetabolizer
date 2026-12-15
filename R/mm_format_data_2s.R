@@ -51,9 +51,13 @@ NULL
 #'   travel-time light windows. Light recorded as \code{NA} in darkness
 #'   should be set to 0 before formatting.
 #'
-#'   Before that conversion, raw light is checked for days whose travel-time
-#'   light windows reach a row in an earlier day with light above zero or
-#'   \code{NA}; \code{\link{mm_align_data_2s}} drops those days.
+#'   Before that conversion, raw light is checked: a day fails if any of its
+#'   rows' travel-time light windows includes light from the previous day
+#'   amounting to more than \code{prev_light_tolerance} of the day's own total
+#'   light, or reaches previous-day light that is \code{NA}. A day whose own
+#'   total light is zero or \code{NA} fails if any light from the previous day
+#'   reaches it. \code{\link{mm_align_data_2s}} drops those days. Light from
+#'   the previous day under the tolerance stays in the row's light proportion.
 #'
 #' @section Travel time: \code{travel.time} is the reach travel time, in
 #'   days, for water arriving at the downstream station at each row's time.
@@ -102,12 +106,17 @@ NULL
 #'   two-station day begins; sets the day whose total light each proportion
 #'   is divided by. Defaults to 6 (06:00-06:00). Recorded on the result, so
 #'   \code{\link{mm_align_data_2s}} can reject a different value.
+#' @param prev_light_tolerance the largest share of a day's total light that
+#'   any one row's light window may draw from the previous day, from 0 to 0.1
+#'   (0 allows none); the upper limit caps how much previous-day light can
+#'   enter a row's light proportion. See the Light section. Recorded on the
+#'   result and in the fitted model's specs.
 #' @return a unitted data.frame with columns \code{solar.time},
 #'   \code{DO.obs.up}, \code{DO.sat.up}, \code{DO.obs.down},
 #'   \code{DO.sat.down}, \code{light}, \code{depth}, \code{temp.water},
 #'   \code{travel.time}, sorted ascending by \code{solar.time}, and
 #'   \code{day_start_hour}, \code{light_check_failed} (the days failing
-#'   the light-window check), and \code{fill_share} (see
+#'   the light-window check, with the tolerance used), and \code{fill_share} (see
 #'   \code{\link{mm_fill_gaps_2s}}; every share is 0 when
 #'   \code{fill_gaps = FALSE}) attributes, ready for
 #'   \code{\link{mm_align_data_2s}}
@@ -117,9 +126,11 @@ mm_format_data_2s <- function(upstream, downstream, light,
                               fill_gaps=FALSE,
                               max_gap_hours=mm_max_gap_hours_default,
                               warn_fill_share=0.20,
-                              day_start_hour=mm_day_start_2s) {
+                              day_start_hour=mm_day_start_2s,
+                              prev_light_tolerance=0.01) {
 
   mm_check_day_start_hour_2s(day_start_hour)
+  mm_check_prev_light_tolerance_2s(prev_light_tolerance)
   if(!is.logical(fill_gaps) || length(fill_gaps) != 1 || is.na(fill_gaps)) {
     stop('fill_gaps must be TRUE or FALSE', call.=FALSE)
   }
@@ -280,7 +291,8 @@ mm_format_data_2s <- function(upstream, downstream, light,
 
   # the light-window check needs raw light, so it runs before light becomes
   # the within-day proportion; alignment drops the failing days
-  light_check_failed <- mm_light_check_2s(out$solar.time, out$light, out$travel.time, day_start_hour)
+  light_check_failed <- mm_light_check_2s(
+    out$solar.time, out$light, out$travel.time, day_start_hour, prev_light_tolerance)
   out$light <- mm_lag_light_2s(out$solar.time, out$light, out$travel.time, day_start_hour)
 
   template <- mm_data(solar.time, DO.obs.up, DO.sat.up, DO.obs.down, DO.sat.down,

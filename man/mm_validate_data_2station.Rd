@@ -32,8 +32,10 @@ instead, since each row already holds its upstream values: a UTC
 \code{solar.time}, a recorded day start hour, a \code{date} matching each
 \code{solar.time}'s 24-hour day from that hour, strictly ascending
 \code{solar.time}, the same number of rows every day, a single regular
-timestep across the whole data.frame, positive \code{travel.time}, and a
-\code{light_check} attribute that is \code{TRUE}, \code{FALSE}, or absent.
+timestep across the whole data.frame, positive \code{travel.time}, a
+\code{light_check} attribute that is \code{TRUE}, \code{FALSE}, or absent,
+and a \code{light_tolerance} attribute that is a number from 0 to 0.1 or
+absent.
 \code{NA}s in the data columns are left to the day-validity tests.
 }
 \keyword{internal}

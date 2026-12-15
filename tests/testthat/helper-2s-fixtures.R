@@ -13,9 +13,10 @@ daylight_2s <- function(solar.time, level=300) {
 # would store, so a raw fixture aligns as formatted data does. Call again
 # after changing the data: row subsetting keeps the record, but it still
 # describes the data as they were when it was made
-with_light_check_2s <- function(dat, day_start_hour=mm_day_start_2s) {
+with_light_check_2s <- function(dat, day_start_hour=mm_day_start_2s,
+                                tolerance=mm_prev_light_tolerance_2s_default) {
   attr(dat, 'light_check_failed') <- mm_light_check_2s(
-    dat$solar.time, dat$light, dat$travel.time, day_start_hour)
+    dat$solar.time, dat$light, dat$travel.time, day_start_hour, tolerance)
   attr(dat, 'day_start_hour') <- day_start_hour
   dat
 }

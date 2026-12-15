@@ -68,11 +68,6 @@ at a 15-minute timestep and includes gaps, some lasting days. Short gaps are
 filled during formatting; longer gaps are left in place, and the days they
 affect are dropped and reported when the data are aligned or fitted.
 
-At the default \code{day_start_hour} of 6, most March-October days are
-also dropped at alignment: travel-time light windows at the start of
-those days reach early-morning light before 06:00, which belongs to the
-previous day. About 300 of the 964 days are kept.
-
 The upstream and downstream oxygen columns are contemporaneous: the
 \code{DO.obs.up} value on a given row was measured at that row's own
 \code{solar.time}, not at the earlier time the water left the upstream

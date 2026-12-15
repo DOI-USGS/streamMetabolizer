@@ -38,10 +38,12 @@ utils::globalVariables(c(".", "metab_50pct", "DO.mod.down"))
 #'   \code{\link{mm_align_data_2s}}, which labels 24-hour days (06:00-06:00
 #'   by default) and drops incomplete ones; see its documentation. The day
 #'   start hour, lead-in, and light-window check are all applied during
-#'   alignment (\code{\link{mm_align_data_2s}}); the day start hour used and
-#'   whether the light-window check was applied are recorded in
-#'   \code{get_specs(mm)$aligned_day_start_hour} and
-#'   \code{get_specs(mm)$aligned_light_check}. A message notes when the
+#'   alignment (\code{\link{mm_align_data_2s}}); the day start hour, whether
+#'   the light-window check was applied, and its
+#'   \code{prev_light_tolerance} are recorded in
+#'   \code{get_specs(mm)$aligned_day_start_hour},
+#'   \code{get_specs(mm)$aligned_light_check}, and
+#'   \code{get_specs(mm)$aligned_light_tolerance}. A message notes when the
 #'   check was not applied.
 #'
 #'   The fit does not fill gaps. To fill, use \code{fill_gaps = TRUE} in
@@ -162,6 +164,8 @@ metab_bayes_2s <- function(
     # recorded as an explicit NULL when unknown, and always taken from the
     # data, so specs reused from an earlier fit can't carry a stale value
     specs['aligned_light_check'] <- list(light_check)
+    specs['aligned_light_tolerance'] <- list(
+      if(isTRUE(light_check)) attr(dat_list$data, 'light_tolerance') else NULL)
     specs['aligned_day_start_hour'] <- list(attr(dat_list$data, 'day_start_hour'))
 
     # Reject days whose modeled values fail specs$day_tests. Validation

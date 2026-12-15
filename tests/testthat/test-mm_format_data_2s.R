@@ -359,3 +359,15 @@ test_that("a day with missing light is dropped, and other days are unchanged", {
   expect_equal(unfilled$removed$date, as.Date("2050-06-02"))
   expect_equal(unfilled$removed$errors, "NAs in light")
 })
+
+test_that("prev_light_tolerance must be a single number from 0 to 0.1, and its default matches the internal constant", {
+  expect_identical(formals(mm_format_data_2s)$prev_light_tolerance, mm_prev_light_tolerance_2s_default)
+  raw <- as_raw_2s(make_2station_data())
+  for(bad in list(NA_real_, -0.01, 0.11, c(0.01, 0.02), '0.01')) {
+    expect_error(
+      mm_format_data_2s(raw$upstream, raw$downstream, raw$light, prev_light_tolerance=bad),
+      'prev_light_tolerance must be a single number from 0 to 0.1', fixed=TRUE)
+  }
+  expect_silent(mm_check_prev_light_tolerance_2s(0))
+  expect_silent(mm_check_prev_light_tolerance_2s(0.1))
+})

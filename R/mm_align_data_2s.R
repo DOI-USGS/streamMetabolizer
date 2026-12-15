@@ -37,13 +37,14 @@ NULL
 #'   supplying upstream DO for later rows without appearing in the result
 #'   themselves.
 #'
-#'   A day is dropped when any of its rows' travel-time light windows reaches
-#'   a row in an earlier day with light above zero or unknown, since that
-#'   light has no place in the day's total. Choose a \code{day_start_hour}
-#'   that falls at night. The check is made on raw light by
+#'   Days that failed the light-window check (see the Light section of
+#'   \code{\link{mm_format_data_2s}}) are dropped, with a message; another
+#'   message reports how many kept days took in light from the previous day
+#'   under the tolerance. Choose a \code{day_start_hour} with little or no
+#'   light in the travel time before it. The check is made on raw light by
 #'   \code{\link{mm_format_data_2s}}; data that did not come from it, or whose
-#'   light was filled again afterwards, are aligned without the check, and
-#'   the result's \code{light_check} attribute is \code{FALSE}.
+#'   light was filled again afterwards, are aligned without the check, and the
+#'   result's \code{light_check} attribute is \code{FALSE}.
 #'
 #' @param data data.frame, units optional, with the columns
 #'   \code{\link{metab_bayes_2s}} expects (see \code{\link{mm_format_data_2s}}),
@@ -59,7 +60,8 @@ NULL
 #'   columns in their standard order, and attributes \code{removed} (a
 #'   data.frame of \code{date} and \code{errors} for each dropped day),
 #'   \code{light_check} (\code{TRUE} if the light-window check was applied),
-#'   and \code{day_start_hour}.
+#'   \code{light_tolerance} (the \code{prev_light_tolerance} it was applied
+#'   with; absent if not applied), and \code{day_start_hour}.
 #' @examples
 #' # the first few days of the example data. Days at the edges that do not
 #' # fill their 24-hour window are dropped and listed in 'removed'
@@ -100,7 +102,7 @@ mm_align_data_2s <- function(data, day_start_hour=mm_day_start_2s) {
 
   new_aligned_2s(
     frame, removed=alignment$removed, light_check=alignment$light_check,
-    day_start_hour=day_start_hour)
+    light_tolerance=alignment$light_tolerance, day_start_hour=day_start_hour)
 }
 
 #' Mark a user-aligned data.frame as aligned two-station data
@@ -189,13 +191,16 @@ mm_stop_if_na_travel_time_2s <- function(data, fix, day_start_hour) {
   stop(paste0('travel.time is NA ', where, '; ', fix), call.=FALSE)
 }
 
-# Set the aligned_2s class and attributes on a data.frame. A NULL removed or
-# light_check leaves that attribute absent, meaning unknown. A NULL
-# day_start_hour also leaves it absent, which the aligned-data validator
-# rejects: the day labels can't be checked without it.
-new_aligned_2s <- function(df, removed=NULL, light_check=NULL, day_start_hour=NULL) {
+# Set the aligned_2s class and attributes on a data.frame. A NULL removed,
+# light_check, or light_tolerance leaves that attribute absent, meaning
+# unknown (or, for light_tolerance, not applied). A NULL day_start_hour also
+# leaves it absent, which the aligned-data validator rejects: the day labels
+# can't be checked without it.
+new_aligned_2s <- function(df, removed=NULL, light_check=NULL, light_tolerance=NULL,
+                           day_start_hour=NULL) {
   attr(df, 'removed') <- removed
   attr(df, 'light_check') <- light_check
+  attr(df, 'light_tolerance') <- light_tolerance
   attr(df, 'day_start_hour') <- day_start_hour
   class(df) <- c('aligned_2s', 'data.frame')
   df
@@ -208,21 +213,25 @@ new_aligned_2s <- function(df, removed=NULL, light_check=NULL, day_start_hour=NU
   if(!is.data.frame(out)) return(out)
   new_aligned_2s(
     out, removed=attr(x, 'removed'), light_check=attr(x, 'light_check'),
-    day_start_hour=attr(x, 'day_start_hour'))
+    light_tolerance=attr(x, 'light_tolerance'), day_start_hour=attr(x, 'day_start_hour'))
 }
 
 # removed is always NULL on the result: the dropped days of separately aligned
-# pieces can't be reconciled into one record. The light-check flag carries
-# over only when every piece shares it. The day start hour carries over when every
-# piece that has one agrees: a piece without one (e.g. a plain data.frame)
+# pieces can't be reconciled into one record. The light-check flag and its
+# tolerance each carry over only when every piece shares it. The day start
+# hour carries over when every piece that has one agrees: a piece without one (e.g. a plain data.frame)
 # doesn't conflict, since validation checks the hour against every date
 #' @export
 #' @noRd
 rbind.aligned_2s <- function(..., deparse.level=1, make.row.names=TRUE, stringsAsFactors=FALSE) {
   pieces <- Filter(Negate(is.null), list(...))
-  checks <- lapply(pieces, attr, 'light_check')
-  check <- if(!any(vapply(checks, is.null, logical(1))) &&
-                all(vapply(checks, identical, logical(1), checks[[1]]))) checks[[1]] else NULL
+  shared <- function(name) {
+    values <- lapply(pieces, attr, name)
+    if(!any(vapply(values, is.null, logical(1))) &&
+       all(vapply(values, identical, logical(1), values[[1]]))) values[[1]] else NULL
+  }
+  check <- shared('light_check')
+  tolerance <- if(isTRUE(check)) shared('light_tolerance') else NULL
   hours <- unique(Filter(Negate(is.null), lapply(pieces, attr, 'day_start_hour')))
   start_hour <- if(length(hours) == 1) hours[[1]] else NULL
 
@@ -230,7 +239,8 @@ rbind.aligned_2s <- function(..., deparse.level=1, make.row.names=TRUE, stringsA
   out <- do.call(rbind.data.frame, c(plain, list(
     deparse.level=deparse.level, make.row.names=make.row.names, stringsAsFactors=stringsAsFactors)))
   rownames(out) <- NULL
-  new_aligned_2s(out, removed=NULL, light_check=check, day_start_hour=start_hour)
+  new_aligned_2s(
+    out, removed=NULL, light_check=check, light_tolerance=tolerance, day_start_hour=start_hour)
 }
 
 # a plain data.frame carries no alignment record, so the attributes go with
@@ -240,6 +250,7 @@ rbind.aligned_2s <- function(..., deparse.level=1, make.row.names=TRUE, stringsA
 as.data.frame.aligned_2s <- function(x, ...) {
   attr(x, 'removed') <- NULL
   attr(x, 'light_check') <- NULL
+  attr(x, 'light_tolerance') <- NULL
   attr(x, 'day_start_hour') <- NULL
   class(x) <- 'data.frame'
   x
@@ -247,8 +258,8 @@ as.data.frame.aligned_2s <- function(x, ...) {
 
 # dplyr verbs rebuild their result from the first input's attributes. That is
 # right when every row came from that input (filter, arrange, mutate), but
-# bind_rows() would otherwise stamp the first piece's removed days and light-check flag
-# onto rows aligned separately, so those become unknown instead. The day
+# bind_rows() would otherwise stamp the first piece's removed days and light-check
+# record onto rows aligned separately, so those become unknown instead. The day
 # start hour is kept either way: the aligned-data validator checks it against
 # every row's date, so a wrong one can't pass silently
 #' @importFrom dplyr dplyr_reconstruct
@@ -262,6 +273,7 @@ dplyr_reconstruct.aligned_2s <- function(data, template) {
   if(!from_template) {
     attr(out, 'removed') <- NULL
     attr(out, 'light_check') <- NULL
+    attr(out, 'light_tolerance') <- NULL
   }
   out
 }
@@ -272,11 +284,17 @@ dplyr_reconstruct.aligned_2s <- function(data, template) {
 # it they can't be matched to the days being aligned
 mm_check_light_check_failed_2s <- function(light_check_failed, day_start_hour) {
   if(is.null(light_check_failed)) return(invisible(NULL))
+  tolerance <- attr(light_check_failed, 'tolerance')
+  tolerated <- attr(light_check_failed, 'tolerated')
   ok <- !is.null(day_start_hour) &&
     is.data.frame(light_check_failed) &&
     all(c('date', 'reason', 'n_rows') %in% names(light_check_failed)) &&
     lubridate::is.Date(light_check_failed$date) &&
-    all(light_check_failed$reason %in% c('lit', 'unknown'))
+    all(light_check_failed$reason %in% c('lit', 'no_total', 'unknown')) &&
+    is.numeric(tolerance) && length(tolerance) == 1 && !is.na(tolerance) &&
+    tolerance >= 0 && tolerance <= mm_prev_light_tolerance_2s_cap &&
+    is.data.frame(tolerated) && all(c('date', 'max_share') %in% names(tolerated)) &&
+    lubridate::is.Date(tolerated$date) && is.numeric(tolerated$max_share)
   if(!ok) {
     stop(paste0(
       "data carry a malformed 'light_check_failed' attribute; format the data ",

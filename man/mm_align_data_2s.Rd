@@ -24,7 +24,8 @@ a data.frame of class \code{aligned_2s}, unitless, with a
   columns in their standard order, and attributes \code{removed} (a
   data.frame of \code{date} and \code{errors} for each dropped day),
   \code{light_check} (\code{TRUE} if the light-window check was applied),
-  and \code{day_start_hour}.
+  \code{light_tolerance} (the \code{prev_light_tolerance} it was applied
+  with; absent if not applied), and \code{day_start_hour}.
 }
 \description{
 Resolves each downstream observation's upstream partner one travel time
@@ -65,13 +66,14 @@ first on data formatted by hand.
   supplying upstream DO for later rows without appearing in the result
   themselves.
 
-  A day is dropped when any of its rows' travel-time light windows reaches
-  a row in an earlier day with light above zero or unknown, since that
-  light has no place in the day's total. Choose a \code{day_start_hour}
-  that falls at night. The check is made on raw light by
+  Days that failed the light-window check (see the Light section of
+  \code{\link{mm_format_data_2s}}) are dropped, with a message; another
+  message reports how many kept days took in light from the previous day
+  under the tolerance. Choose a \code{day_start_hour} with little or no
+  light in the travel time before it. The check is made on raw light by
   \code{\link{mm_format_data_2s}}; data that did not come from it, or whose
-  light was filled again afterwards, are aligned without the check, and
-  the result's \code{light_check} attribute is \code{FALSE}.
+  light was filled again afterwards, are aligned without the check, and the
+  result's \code{light_check} attribute is \code{FALSE}.
 }
 
 \examples{

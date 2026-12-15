@@ -4,7 +4,13 @@
 \alias{mm_light_check_2s}
 \title{Find the days whose light windows reach light in an earlier day}
 \usage{
-mm_light_check_2s(solar.time, light, travel.time, day_start_hour)
+mm_light_check_2s(
+  solar.time,
+  light,
+  travel.time,
+  day_start_hour,
+  tolerance = mm_prev_light_tolerance_2s_default
+)
 }
 \arguments{
 \item{solar.time}{POSIXct vector of timestamps, in UTC, sorted ascending,
@@ -19,18 +25,30 @@ same length as \code{solar.time}.}
 
 \item{day_start_hour}{hour of the day, in [0, 24), at which each
 two-station day begins.}
+
+\item{tolerance}{the largest previous-day share a row may have, from 0 to
+0.1. 0 fails any light above zero from an earlier day.}
 }
 \value{
 a data.frame with one row per failing day, sorted by date:
-  \code{date} (Date), \code{reason} (\code{"lit"} or \code{"unknown"}),
-  and \code{n_rows} (the number of that day's rows whose windows fail)
+  \code{date} (Date), \code{reason} (\code{"lit"}, \code{"no_total"} or
+  \code{"unknown"}),
+  and \code{n_rows} (the number of that day's rows whose windows fail).
+  Its attributes are \code{tolerance} and \code{tolerated}, a data.frame
+  of \code{date} and \code{max_share} (the largest previous-day share) for
+  each passing day with light above zero from an earlier day.
 }
 \description{
 Each row's light window is the set of rows its travel-time light sum
 covers: the rows from its upstream match (see \code{\link{mm_lag_2s}})
-through the row itself. A day fails when any of its rows has a window
-reaching a row in an earlier day whose light is above zero (\code{"lit"})
-or \code{NA} (\code{"unknown"}). A day with both is reported as
-\code{"lit"} only. Rows without lead-in have no window and are not tested.
+through the row itself. A row's previous-day share is the light above zero
+in the part of its window that falls in earlier days, divided by the total
+light of the row's own day. A day fails when any of its rows has a share
+above \code{tolerance} (\code{"lit"}), any light above zero from earlier
+days when its own total is zero or unknown (\code{"no_total"}), or a
+window reaching a row in an earlier day whose light is \code{NA}
+(\code{"unknown"}, at any tolerance). A day failing for more than one
+reason is reported once, as \code{"no_total"} or \code{"lit"}. Rows
+without lead-in have no window and are not tested.
 }
 \keyword{internal}

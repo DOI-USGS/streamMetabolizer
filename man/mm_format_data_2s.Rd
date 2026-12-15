@@ -12,7 +12,8 @@ mm_format_data_2s(
   fill_gaps = FALSE,
   max_gap_hours = mm_max_gap_hours_default,
   warn_fill_share = 0.2,
-  day_start_hour = mm_day_start_2s
+  day_start_hour = mm_day_start_2s,
+  prev_light_tolerance = 0.01
 )
 }
 \arguments{
@@ -46,6 +47,12 @@ off.}
 two-station day begins; sets the day whose total light each proportion
 is divided by. Defaults to 6 (06:00-06:00). Recorded on the result, so
 \code{\link{mm_align_data_2s}} can reject a different value.}
+
+\item{prev_light_tolerance}{the largest share of a day's total light that
+any one row's light window may draw from the previous day, from 0 to 0.1
+(0 allows none); the upper limit caps how much previous-day light can
+enter a row's light proportion. See the Light section. Recorded on the
+result and in the fitted model's specs.}
 }
 \value{
 a unitted data.frame with columns \code{solar.time},
@@ -53,7 +60,7 @@ a unitted data.frame with columns \code{solar.time},
   \code{DO.sat.down}, \code{light}, \code{depth}, \code{temp.water},
   \code{travel.time}, sorted ascending by \code{solar.time}, and
   \code{day_start_hour}, \code{light_check_failed} (the days failing
-  the light-window check), and \code{fill_share} (see
+  the light-window check, with the tolerance used), and \code{fill_share} (see
   \code{\link{mm_fill_gaps_2s}}; every share is 0 when
   \code{fill_gaps = FALSE}) attributes, ready for
   \code{\link{mm_align_data_2s}}
@@ -108,9 +115,13 @@ through the year and breaks the regular timestep.
   travel-time light windows. Light recorded as \code{NA} in darkness
   should be set to 0 before formatting.
 
-  Before that conversion, raw light is checked for days whose travel-time
-  light windows reach a row in an earlier day with light above zero or
-  \code{NA}; \code{\link{mm_align_data_2s}} drops those days.
+  Before that conversion, raw light is checked: a day fails if any of its
+  rows' travel-time light windows includes light from the previous day
+  amounting to more than \code{prev_light_tolerance} of the day's own total
+  light, or reaches previous-day light that is \code{NA}. A day whose own
+  total light is zero or \code{NA} fails if any light from the previous day
+  reaches it. \code{\link{mm_align_data_2s}} drops those days. Light from
+  the previous day under the tolerance stays in the row's light proportion.
 }
 
 \section{Travel time}{

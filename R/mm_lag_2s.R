@@ -20,6 +20,26 @@ mm_check_day_start_hour_2s <- function(day_start_hour) {
   invisible(NULL)
 }
 
+# Default share of a day's total light that any one row's light window may
+# draw from the previous day; see mm_light_check_2s()
+mm_prev_light_tolerance_2s_default <- 0.01
+
+# Upper limit on that share. Light from the previous day under the tolerance
+# stays in the row's light proportion, so the cap bounds how much can enter
+mm_prev_light_tolerance_2s_cap <- 0.1
+
+# Validate a previous-day light tolerance: a single number in [0, 0.1]
+mm_check_prev_light_tolerance_2s <- function(prev_light_tolerance) {
+  if(!is.numeric(prev_light_tolerance) || length(prev_light_tolerance) != 1 ||
+     is.na(prev_light_tolerance) || prev_light_tolerance < 0 ||
+     prev_light_tolerance > mm_prev_light_tolerance_2s_cap) {
+    stop(paste0(
+      'prev_light_tolerance must be a single number from 0 to ',
+      mm_prev_light_tolerance_2s_cap), call.=FALSE)
+  }
+  invisible(NULL)
+}
+
 #' Assign two-station day labels to timestamps
 #'
 #' Labels each timestamp with the two-station day it belongs to: the 24-hour
@@ -263,10 +283,15 @@ mm_lag_2s <- function(solar.time, travel.time) {
 #'
 #' Each row's light window is the set of rows its travel-time light sum
 #' covers: the rows from its upstream match (see \code{\link{mm_lag_2s}})
-#' through the row itself. A day fails when any of its rows has a window
-#' reaching a row in an earlier day whose light is above zero (\code{"lit"})
-#' or \code{NA} (\code{"unknown"}). A day with both is reported as
-#' \code{"lit"} only. Rows without lead-in have no window and are not tested.
+#' through the row itself. A row's previous-day share is the light above zero
+#' in the part of its window that falls in earlier days, divided by the total
+#' light of the row's own day. A day fails when any of its rows has a share
+#' above \code{tolerance} (\code{"lit"}), any light above zero from earlier
+#' days when its own total is zero or unknown (\code{"no_total"}), or a
+#' window reaching a row in an earlier day whose light is \code{NA}
+#' (\code{"unknown"}, at any tolerance). A day failing for more than one
+#' reason is reported once, as \code{"no_total"} or \code{"lit"}. Rows
+#' without lead-in have no window and are not tested.
 #'
 #' @param solar.time POSIXct vector of timestamps, in UTC, sorted ascending,
 #'   already snapped to a single nominal timestep via
@@ -277,13 +302,21 @@ mm_lag_2s <- function(solar.time, travel.time) {
 #'   same length as \code{solar.time}.
 #' @param day_start_hour hour of the day, in [0, 24), at which each
 #'   two-station day begins.
+#' @param tolerance the largest previous-day share a row may have, from 0 to
+#'   0.1. 0 fails any light above zero from an earlier day.
 #' @return a data.frame with one row per failing day, sorted by date:
-#'   \code{date} (Date), \code{reason} (\code{"lit"} or \code{"unknown"}),
-#'   and \code{n_rows} (the number of that day's rows whose windows fail)
+#'   \code{date} (Date), \code{reason} (\code{"lit"}, \code{"no_total"} or
+#'   \code{"unknown"}),
+#'   and \code{n_rows} (the number of that day's rows whose windows fail).
+#'   Its attributes are \code{tolerance} and \code{tolerated}, a data.frame
+#'   of \code{date} and \code{max_share} (the largest previous-day share) for
+#'   each passing day with light above zero from an earlier day.
 #' @keywords internal
-mm_light_check_2s <- function(solar.time, light, travel.time, day_start_hour) {
+mm_light_check_2s <- function(solar.time, light, travel.time, day_start_hour,
+                              tolerance=mm_prev_light_tolerance_2s_default) {
 
   mm_check_day_start_hour_2s(day_start_hour)
+  mm_check_prev_light_tolerance_2s(tolerance)
   if(is.unsorted(solar.time)) {
     stop('data must be sorted ascending by solar.time', call.=FALSE)
   }
@@ -294,31 +327,52 @@ mm_light_check_2s <- function(solar.time, light, travel.time, day_start_hour) {
 
   # sorted rows put each day in one contiguous run, so the earlier-day part
   # of row i's window is rows shift_idx[i] through first_of_day[i] - 1, and
-  # cumulative counts give each window's lit and unknown rows in O(n)
+  # cumulative sums give each window's earlier-day light and unknown rows in
+  # O(n)
   first_of_day <- match(day, day)
   from <- lagged$shift_idx
   to <- first_of_day - 1L
   reaches <- lagged$has_leadin & from <= to
-  count_between <- function(flag) {
-    cum <- c(0, cumsum(flag))
-    out <- numeric(length(flag))
+  sum_between <- function(x) {
+    cum <- c(0, cumsum(x))
+    out <- numeric(length(x))
     out[reaches] <- cum[to[reaches] + 1] - cum[from[reaches]]
     out
   }
   unknown <- is.na(light)
-  row_lit <- count_between(!unknown & light > 0) > 0
-  row_unknown <- count_between(unknown) > 0
+  prev_light <- sum_between(ifelse(!unknown & light > 0, light, 0))
+  row_unknown <- sum_between(unknown) > 0
+
+  # the day's own total is NA if any of its light is. Earlier-day light passes
+  # only against a positive, known total, so a zero or unknown total fails it
+  day_total <- stats::ave(light, day, FUN=sum)
+  has_total <- !is.na(day_total) & day_total > 0
+  share <- ifelse(has_total, prev_light / day_total, NA_real_)
+  row_lit <- prev_light > 0 & !(has_total & prev_light <= tolerance * day_total)
 
   failing <- row_lit | row_unknown
   dates <- sort(unique(day[failing]))
-  day_reason <- c('unknown', 'lit')[(dates %in% day[row_lit]) + 1]
+  # has_total is constant within a day, so a lit day is either over the
+  # tolerance or has no total to compare against
+  day_reason <- ifelse(dates %in% day[row_lit & !has_total], 'no_total',
+    ifelse(dates %in% day[row_lit], 'lit', 'unknown'))
   idx <- match(day, dates)
-  counted <- failing & ifelse(day_reason[idx] %in% 'lit', row_lit, row_unknown)
-  data.frame(
+  counted <- failing & ifelse(day_reason[idx] %in% c('lit', 'no_total'), row_lit, row_unknown)
+  out <- data.frame(
     date=dates,
     reason=day_reason,
     n_rows=tabulate(idx[counted], length(dates)),
     stringsAsFactors=FALSE)
+
+  # passing days that took in earlier-day light, and the most any row took
+  tolerated <- prev_light > 0 & !(day %in% dates)
+  tolerated_dates <- sort(unique(day[tolerated]))
+  max_share <- vapply(
+    split(share[tolerated], factor(day[tolerated], levels=tolerated_dates)), max, numeric(1))
+  attr(out, 'tolerance') <- tolerance
+  attr(out, 'tolerated') <- data.frame(
+    date=tolerated_dates, max_share=unname(max_share), stringsAsFactors=FALSE)
+  out
 }
 
 #' Align two-station data onto its 24-hour day window
@@ -336,9 +390,8 @@ mm_light_check_2s <- function(solar.time, light, travel.time, day_start_hour) {
 #'
 #' Whole days are dropped, with a message, in two cases:
 #' \itemize{
-#'   \item the day is listed in \code{light_check_failed}: one of its rows'
-#'     light windows reaches a row in an earlier day with light above zero or
-#'     unknown (see \code{\link{mm_light_check_2s}});
+#'   \item the day is listed in \code{light_check_failed}, having failed the
+#'     check in \code{\link{mm_light_check_2s}};
 #'   \item the day does not fill its 24-hour window, i.e. it holds fewer than
 #'     \code{round(1 / timestep_days)} modeled rows. Partial days arise at
 #'     the edges of any dataset whose bounds don't fall on the day start
@@ -355,15 +408,17 @@ mm_light_check_2s <- function(solar.time, light, travel.time, day_start_hour) {
 #'   two-station day begins.
 #' @param light_check_failed the days that failed the light-window check, as
 #'   returned by \code{\link{mm_light_check_2s}}, or \code{NULL} if the check
-#'   was not run.
+#'   was not run. When its tolerance is above 0, a message reports the kept
+#'   days that took in light from the previous day.
 #' @return a list with \code{keep} (integer indices of the modeled rows, into
 #'   the rows of \code{data}), \code{shift_idx} (integer indices, also into
 #'   \code{data}, of the rows supplying each modeled row's upstream values),
 #'   \code{date} (Date vector of two-station day labels, parallel to
 #'   \code{keep}), \code{n_obs} (modeled rows per day), \code{n_days},
 #'   \code{timestep_days}, \code{removed} (a data.frame of \code{date}
-#'   and \code{errors} naming the days dropped here and why), and
-#'   \code{light_check} (TRUE if \code{light_check_failed} was supplied)
+#'   and \code{errors} naming the days dropped here and why),
+#'   \code{light_check} (TRUE if \code{light_check_failed} was supplied), and
+#'   \code{light_tolerance} (its tolerance, or \code{NULL} if not supplied)
 #' @keywords internal
 mm_align_2s <- function(data, day_start_hour, light_check_failed=NULL) {
 
@@ -416,21 +471,32 @@ mm_align_2s <- function(data, day_start_hour, light_check_failed=NULL) {
   # light window: drop each failing day that is still being modeled; days
   # already dropped above, or never modeled, need no second entry
   n_light_dropped <- 0
+  light_tolerance <- attr(light_check_failed, 'tolerance')
+  pct <- function(share) paste0(signif(100 * share, 3), '%')
   if(!is.null(light_check_failed)) {
     failed <- light_check_failed[light_check_failed$date %in% date, , drop=FALSE]
     lit <- failed[failed$reason == 'lit', , drop=FALSE]
     if(nrow(lit) > 0) {
+      over <- paste0('more than ', pct(light_tolerance), " of the day's light from the previous day")
       drop_days(
         lit$date, sprintf('%d row(s)', lit$n_rows),
-        'whose travel-time light windows reach light above zero in an earlier day',
-        'light window reaches light above zero in an earlier day', max_listed=10)
+        paste('whose travel-time light windows reach', over),
+        paste('light window reaches', over), max_listed=10)
+    }
+    no_total <- failed[failed$reason == 'no_total', , drop=FALSE]
+    if(nrow(no_total) > 0) {
+      drop_days(
+        no_total$date, sprintf('%d row(s)', no_total$n_rows),
+        "whose travel-time light windows reach light from the previous day while the day's own light total is zero or unknown",
+        "light window reaches light from the previous day, and the day's own light total is zero or unknown",
+        max_listed=10)
     }
     unknown <- failed[failed$reason == 'unknown', , drop=FALSE]
     if(nrow(unknown) > 0) {
       drop_days(
         unknown$date, sprintf('%d row(s)', unknown$n_rows),
-        'whose travel-time light windows reach light unknown in an earlier day',
-        'light unknown in an earlier day of the light window', max_listed=10)
+        'whose travel-time light windows reach previous-day light that is unknown',
+        'light window reaches previous-day light that is unknown', max_listed=10)
     }
     n_light_dropped <- nrow(failed)
     in_bounds <- !(date %in% failed$date)
@@ -456,12 +522,28 @@ mm_align_2s <- function(data, day_start_hour, light_check_failed=NULL) {
   if(length(keep) == 0) {
     if(n_light_dropped > 0) {
       stop(paste0(
-        "Every day was dropped: each day's travel-time light window reaches light from an ",
-        "earlier day, which would contaminate the day's light proportions. Check that ",
+        "Every day was dropped (see the messages above), some because their travel-time light ",
+        "windows reach more than the tolerance (prev_light_tolerance) of the day's light from ",
+        "the previous day, or light that is unknown. Check that ",
         "`travel.time` is in days and not too long, and move `day_start_hour` to a time ",
-        "with no light in the hours before it."), call.=FALSE)
+        "with no light in the hours before it, or raise prev_light_tolerance in ",
+        "mm_format_data_2s()."), call.=FALSE)
     }
     stop('no complete days remain: every day was dropped (see the messages above)', call.=FALSE)
+  }
+
+  # kept days whose light proportions include light from the previous day,
+  # under the tolerance: reported so a nonzero default isn't silent
+  if(!is.null(light_tolerance) && light_tolerance > 0) {
+    tolerated <- attr(light_check_failed, 'tolerated')
+    tolerated <- tolerated[tolerated$date %in% date, , drop=FALSE]
+    if(nrow(tolerated) > 0) {
+      message(paste0(
+        'keeping ', nrow(tolerated), ' day(s) whose travel-time light windows include light ',
+        'from the previous day, at most ', pct(max(tolerated$max_share)), " of the day's light ",
+        '(prev_light_tolerance = ', light_tolerance, '). Set prev_light_tolerance = 0 in ',
+        'mm_format_data_2s() to drop them.'))
+    }
   }
 
   removed <- removed[order(removed$date), , drop=FALSE]
@@ -475,5 +557,6 @@ mm_align_2s <- function(data, day_start_hour, light_check_failed=NULL) {
     n_days = length(unique(date)),
     timestep_days = lagged$timestep_days,
     removed = removed,
-    light_check = !is.null(light_check_failed))
+    light_check = !is.null(light_check_failed),
+    light_tolerance = light_tolerance)
 }

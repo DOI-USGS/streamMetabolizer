@@ -16,7 +16,8 @@ two-station day begins.}
 
 \item{light_check_failed}{the days that failed the light-window check, as
 returned by \code{\link{mm_light_check_2s}}, or \code{NULL} if the check
-was not run.}
+was not run. When its tolerance is above 0, a message reports the kept
+days that took in light from the previous day.}
 }
 \value{
 a list with \code{keep} (integer indices of the modeled rows, into
@@ -25,8 +26,9 @@ a list with \code{keep} (integer indices of the modeled rows, into
   \code{date} (Date vector of two-station day labels, parallel to
   \code{keep}), \code{n_obs} (modeled rows per day), \code{n_days},
   \code{timestep_days}, \code{removed} (a data.frame of \code{date}
-  and \code{errors} naming the days dropped here and why), and
-  \code{light_check} (TRUE if \code{light_check_failed} was supplied)
+  and \code{errors} naming the days dropped here and why),
+  \code{light_check} (TRUE if \code{light_check_failed} was supplied), and
+  \code{light_tolerance} (its tolerance, or \code{NULL} if not supplied)
 }
 \description{
 Applies, in order: the per-row lead-in test, two-station day labeling, the
@@ -43,9 +45,8 @@ gap partway through.
 
 Whole days are dropped, with a message, in two cases:
 \itemize{
-  \item the day is listed in \code{light_check_failed}: one of its rows'
-    light windows reaches a row in an earlier day with light above zero or
-    unknown (see \code{\link{mm_light_check_2s}});
+  \item the day is listed in \code{light_check_failed}, having failed the
+    check in \code{\link{mm_light_check_2s}};
   \item the day does not fill its 24-hour window, i.e. it holds fewer than
     \code{round(1 / timestep_days)} modeled rows. Partial days arise at
     the edges of any dataset whose bounds don't fall on the day start

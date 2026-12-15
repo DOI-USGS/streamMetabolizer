@@ -85,10 +85,12 @@ choose a Bayesian model and \code{\link{specs}} for relevant options for the
   \code{\link{mm_align_data_2s}}, which labels 24-hour days (06:00-06:00
   by default) and drops incomplete ones; see its documentation. The day
   start hour, lead-in, and light-window check are all applied during
-  alignment (\code{\link{mm_align_data_2s}}); the day start hour used and
-  whether the light-window check was applied are recorded in
-  \code{get_specs(mm)$aligned_day_start_hour} and
-  \code{get_specs(mm)$aligned_light_check}. A message notes when the
+  alignment (\code{\link{mm_align_data_2s}}); the day start hour, whether
+  the light-window check was applied, and its
+  \code{prev_light_tolerance} are recorded in
+  \code{get_specs(mm)$aligned_day_start_hour},
+  \code{get_specs(mm)$aligned_light_check}, and
+  \code{get_specs(mm)$aligned_light_tolerance}. A message notes when the
   check was not applied.
 
   The fit does not fill gaps. To fill, use \code{fill_gaps = TRUE} in

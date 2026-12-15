@@ -43,7 +43,7 @@ test_that("metab_bayes_2s() drops a day failing the light-window check and fits 
   # the drop is announced when aligning, and reported again by the fit
   aligned <- expect_message(
     mm_align_data_2s(dat),
-    "dropping 1 day\\(s\\) whose travel-time light windows reach light above zero in an earlier day: 2050-06-02")
+    "dropping 1 day\\(s\\) whose travel-time light windows reach more than 1% of the day's light from the previous day: 2050-06-02")
   expect_equal(as.character(attr(aligned, 'removed')$date), "2050-06-02")
   mm <- suppressMessages(metab_bayes_2s(specs=sp, data=aligned))
 
@@ -56,7 +56,7 @@ test_that("metab_bayes_2s() drops a day failing the light-window check and fits 
   expect_true(all(is.finite(unlist(pm[1, c('GPP','ER','K600')]))))
   expect_true(all(is.na(unlist(pm[2, c('GPP','ER','K600')]))))
   expect_equal(mm@fit$daily$valid_day, c(TRUE, FALSE))
-  expect_match(mm@fit$daily$errors[2], "light window reaches light above zero in an earlier day")
+  expect_match(mm@fit$daily$errors[2], "light window reaches more than 1% of the day's light from the previous day")
 })
 
 
@@ -472,10 +472,10 @@ test_that("metab() fits a two-station model and predict_metab()/predict_DO() wor
   pm <- predict_metab(mm)
   expect_s3_class(pm, 'data.frame')
   expect_true(all(c('GPP','ER','K600') %in% names(pm)))
-  # 3 modeled days, plus the partial day formed by the lead-in block, which
-  # is reported as an invalid day rather than omitted
-  expect_equal(nrow(pm), 4)
-  expect_equal(mm@fit$daily$valid_day, c(FALSE, TRUE, TRUE, TRUE))
+  # 3 modeled days; the lead-in block ends at the first day's start, so no
+  # partial day is formed
+  expect_equal(nrow(pm), 3)
+  expect_equal(mm@fit$daily$valid_day, c(TRUE, TRUE, TRUE))
   expect_equal(sum(is.finite(pm$GPP)), 3)
 
   pdo <- predict_DO(mm)
@@ -887,12 +887,13 @@ test_that("keep_mcmcs/keep_mcmc_data accept a vector of dates in per-day mode on
 #### dropped days are reported, not omitted ####
 
 test_that("mm_align_2s() reports the days it drops, and why", {
-  # the light window: day 2's rows from 06:00 to 09:55 reach back past 19:00
-  # into day 1's lit rows
+  # the light window: day 2's rows from 06:00 to 09:50 reach back past 19:00
+  # into more than 1% of its light from day 1's lit rows; the 09:55 row
+  # reaches only day 1's last lit row, 300 / 43200 (0.7%) of day 2's light
   lit <- make_2day_lit_boundary_data()
   alignment <- expect_message(
     mm_align_2s(lit, day_start_hour=mm_day_start_2s, light_check_failed=attr(lit, 'light_check_failed')),
-    "dropping 1 day\\(s\\) whose travel-time light windows reach light above zero in an earlier day: 2050-06-02 \\(48 row\\(s\\)\\)")
+    "dropping 1 day\\(s\\) whose travel-time light windows reach more than 1% of the day's light from the previous day: 2050-06-02 \\(47 row\\(s\\)\\)")
   # the offending day is gone entirely, not merely marked invalid; the good
   # day (2050-06-01) is unaffected
   expect_equal(as.character(unique(alignment$date)), "2050-06-01")
@@ -901,7 +902,7 @@ test_that("mm_align_2s() reports the days it drops, and why", {
   expect_equal(nrow(alignment$removed), 1)
   expect_named(alignment$removed, c('date','errors'))
   expect_equal(as.character(alignment$removed$date), "2050-06-02")
-  expect_match(alignment$removed$errors, "light window reaches light above zero in an earlier day \\(48 row\\(s\\)\\)")
+  expect_match(alignment$removed$errors, "light window reaches more than 1% of the day's light from the previous day \\(47 row\\(s\\)\\)")
 
   # a day that doesn't fill its 06:00-06:00 window. Shortening the second day
   # of a two-day fixture, since dropping the only day is an error, not a result
@@ -1115,7 +1116,7 @@ test_that("a fit reports days dropped by the light-window check and by day_tests
   expect_equal(daily$date, dates)
   expect_equal(daily$valid_day, c(FALSE, TRUE, FALSE))
   expect_equal(daily$errors[1], 'depth <= 0')
-  expect_match(daily$errors[3], "light window reaches light above zero in an earlier day")
+  expect_match(daily$errors[3], "light window reaches more than 1% of the day's light from the previous day")
 
   # only the clean day reached Stan
   expect_length(rec$calls, 1)
@@ -1133,6 +1134,10 @@ test_that("the fit records whether the light-window check was applied", {
     mm <- suppressWarnings(metab_bayes_2s(specs=fast_2station_specs(), data=checked)))
   expect_identical(get_specs(mm)$aligned_light_check, TRUE)
   expect_false(any(grepl('light check not applied', msgs)))
+  expect_identical(get_specs(mm)$aligned_light_tolerance, mm_prev_light_tolerance_2s_default)
+  mm_tol <- suppressWarnings(suppressMessages(metab_bayes_2s(
+    specs=fast_2station_specs(), data=suppressMessages(mm_align_data_2s(with_light_check_2s(dat, tolerance=0.05))))))
+  expect_identical(get_specs(mm_tol)$aligned_light_tolerance, 0.05)
 
   # aligned without the check: recorded as FALSE, with a message
   unchecked <- suppressMessages(mm_align_data_2s(dat))
@@ -1140,6 +1145,8 @@ test_that("the fit records whether the light-window check was applied", {
     mm_unchecked <- suppressWarnings(metab_bayes_2s(specs=fast_2station_specs(), data=unchecked)),
     'light check not applied')
   expect_identical(get_specs(mm_unchecked)$aligned_light_check, FALSE)
+  expect_true('aligned_light_tolerance' %in% names(get_specs(mm_unchecked)))
+  expect_null(get_specs(mm_unchecked)$aligned_light_tolerance)
 
   # unknown for a hand-marked frame: present, NULL, and messaged
   hand <- mm_as_aligned_2s(as.data.frame(checked))
@@ -1148,10 +1155,12 @@ test_that("the fit records whether the light-window check was applied", {
     'light check not applied')
   expect_true('aligned_light_check' %in% names(get_specs(mm2)))
   expect_null(get_specs(mm2)$aligned_light_check)
+  expect_null(get_specs(mm2)$aligned_light_tolerance)
 
   # taken from the data every time, not carried over in reused specs
   mm3 <- suppressWarnings(suppressMessages(metab_bayes_2s(specs=get_specs(mm), data=hand)))
   expect_null(get_specs(mm3)$aligned_light_check)
+  expect_null(get_specs(mm3)$aligned_light_tolerance)
 
   # the day start hour is recorded the same way
   mm4 <- suppressWarnings(suppressMessages(metab_bayes_2s(
@@ -1170,12 +1179,15 @@ test_that("formatted data go through alignment and fitting with the light-window
 
   # a run of days failing the light-window check followed directly by a run
   # that passes it and day_tests, found in the formatted raw example rather
-  # than fixed by date. Row subsetting keeps the light-window record
+  # than fixed by date. Row subsetting keeps the light-window record. At no
+  # tolerance, so that the example's early-morning light gives such runs
   run_len <- 3
-  formatted <- formatted_raw_example_2s()$data
+  raw <- two_station_raw_example
+  formatted <- suppressWarnings(suppressMessages(mm_format_data_2s(
+    raw$upstream, raw$downstream, raw$light, fill_gaps=TRUE, prev_light_tolerance=0)))
   aligned_all <- suppressMessages(mm_align_data_2s(formatted))
   removed <- attr(aligned_all, 'removed')
-  light_days <- removed$date[grepl('light window reaches light above zero', removed$errors)]
+  light_days <- removed$date[grepl('light window reaches more than', removed$errors)]
   good_days <- unique(suppressMessages(mm_filter_valid_days_2s(aligned_all))$data$date)
   is_start <- vapply(seq_along(light_days), function(k) {
     d <- light_days[k]
@@ -1204,7 +1216,7 @@ test_that("formatted data go through alignment and fitting with the light-window
   expect_true(all(light_dropped %in% daily$date))
   expect_false(any(daily$valid_day[daily$date %in% light_dropped]))
   expect_true(all(grepl(
-    'light window reaches light above zero in an earlier day', daily$errors[daily$date %in% light_dropped])))
+    'light window reaches more than 0%', daily$errors[daily$date %in% light_dropped])))
   expect_equal(rec$calls[[1]]$n_days, length(passing))
 })
 

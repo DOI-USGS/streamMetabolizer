@@ -430,9 +430,11 @@ test_that("a day start at night passes; a daytime start fails every day, and the
   expect_error(
     suppressMessages(mm_align_data_2s(with_light_check_2s(dat, 12), day_start_hour=12)),
     paste0(
-      "^Every day was dropped: each day's travel-time light window reaches light from an earlier day, ",
-      "which would contaminate the day's light proportions\\. Check that `travel\\.time` is in days and ",
-      "not too long, and move `day_start_hour` to a time with no light in the hours before it\\.$"))
+      "^Every day was dropped \\(see the messages above\\), some because their travel-time light ",
+      "windows reach more than the tolerance \\(prev_light_tolerance\\) of the day's light from the ",
+      "previous day, or light that is unknown\\. Check that `travel\\.time` is in days and ",
+      "not too long, and move `day_start_hour` to a time with no light in the hours before it, or raise ",
+      "prev_light_tolerance in mm_format_data_2s\\(\\)\\.$"))
 
   # the general message when no day failed the light check
   expect_error(
@@ -445,10 +447,10 @@ test_that("NA light in an earlier day fails the day with its own message", {
   dat$light[at(dat, '2050-06-02 04:00')] <- NA
   expect_message(
     alignment <- mm_align_2s(dat, day_start_hour=6, light_check_failed=light_check(dat)),
-    "whose travel-time light windows reach light unknown in an earlier day: 2050-06-02 \\(2 row\\(s\\)\\)")
+    "whose travel-time light windows reach previous-day light that is unknown: 2050-06-02 \\(2 row\\(s\\)\\)")
   expect_equal(
     alignment$removed$errors[alignment$removed$date == as.Date('2050-06-02')],
-    "light unknown in an earlier day of the light window (2 row(s))")
+    "light window reaches previous-day light that is unknown (2 row(s))")
 })
 
 test_that("a lit lead-in row fails the first modeled day, and a dark one passes", {
@@ -476,22 +478,37 @@ test_that("mm_light_check_2s() matches a brute-force check of every window", {
     zero_or_na=function(st) sample(c(0, 0, 0, NA), length(st), replace=TRUE),
     tiny=function(st) sample(c(0, 0, 0, 1e-12), length(st), replace=TRUE),
     exact_zero_at_boundary=function(st) daylight_2s(st))
-  brute_force <- function(solar.time, light, travel.time, hour) {
+  # a row's previous-day share is its earlier-day light above zero over its own
+  # day's total; it fails above the tolerance, or with no positive known total
+  brute_force <- function(solar.time, light, travel.time, hour, tolerance) {
     lagged <- mm_lag_2s(solar.time, travel.time)
     day <- mm_date_2s(solar.time, hour)
     lit <- unknown <- logical(length(solar.time))
+    share <- rep(NA_real_, length(solar.time))
     for(i in which(lagged$has_leadin)) {
       j <- lagged$shift_idx[i]:i
       j <- j[day[j] < day[i]]
-      lit[i] <- any(light[j] > 0, na.rm=TRUE)
+      prev <- sum(light[j][!is.na(light[j]) & light[j] > 0])
+      total <- sum(light[day == day[i]])
+      if(!is.na(total) && total > 0) share[i] <- prev / total
+      lit[i] <- prev > 0 && (is.na(share[i]) || share[i] > tolerance)
       unknown[i] <- anyNA(light[j])
     }
     dates <- sort(unique(day[lit | unknown]))
-    reason <- c('unknown', 'lit')[(dates %in% day[lit]) + 1]
+    no_total <- vapply(dates, function(d) {
+      total <- sum(light[day == d]); is.na(total) || total <= 0 }, logical(1))
+    reason <- ifelse(dates %in% day[lit], ifelse(no_total, 'no_total', 'lit'), 'unknown')
     n_rows <- vapply(seq_along(dates), function(k) {
-      sum(day == dates[k] & if(reason[k] == 'lit') lit else unknown)
+      sum(day == dates[k] & if(reason[k] != 'unknown') lit else unknown)
     }, integer(1))
-    data.frame(date=dates, reason=reason, n_rows=n_rows, stringsAsFactors=FALSE)
+    out <- data.frame(date=dates, reason=reason, n_rows=n_rows, stringsAsFactors=FALSE)
+    passed <- sort(unique(day[!(day %in% dates) & !is.na(share) & share > 0]))
+    attr(out, 'tolerance') <- tolerance
+    attr(out, 'tolerated') <- data.frame(
+      date=passed,
+      max_share=vapply(passed, function(d) max(share[day == d & !is.na(share) & share > 0]), numeric(1)),
+      stringsAsFactors=FALSE)
+    out
   }
 
   covered <- c()
@@ -512,8 +529,9 @@ test_that("mm_light_check_2s() matches a brute-force check of every window", {
       travel.time <- unname(travel_by_day[match(day, days)])
       light <- classes[[class]](solar.time)
 
-      got[[trial]] <- mm_light_check_2s(solar.time, light, travel.time, hour)
-      expected[[trial]] <- brute_force(solar.time, light, travel.time, hour)
+      tolerance <- sample(c(0, 0.01, 0.1), 1)
+      got[[trial]] <- mm_light_check_2s(solar.time, light, travel.time, hour, tolerance)
+      expected[[trial]] <- brute_force(solar.time, light, travel.time, hour, tolerance)
       any_fail <- any_fail || nrow(expected[[trial]]) > 0
       any_pass <- any_pass || any(!(days[-1] %in% expected[[trial]]$date))
     }
@@ -529,9 +547,122 @@ test_that("the light-window drop message names at most 10 days, and removed reco
   # lit at 04:00 on 06-01 through 06-12, failing the days that start two hours later
   dat$light[format(dat$solar.time, '%H') == '04' & dat$solar.time < as.POSIXct('2050-06-13', tz='UTC')] <- 50
   msgs <- testthat::capture_messages(aligned <- mm_align_data_2s(with_light_check_2s(dat)))
-  light_msg <- grep('light above zero', msgs, value=TRUE)
+  light_msg <- grep('from the previous day', msgs, value=TRUE)
   expect_length(light_msg, 1)
   expect_equal(lengths(regmatches(light_msg, gregexpr('[0-9]{4}-[0-9]{2}-[0-9]{2}', light_msg))), 10)
   expect_match(light_msg, '^dropping 12 day\\(s\\) .*, and 2 more\n$')
   expect_equal(sum(grepl('light window', attr(aligned, 'removed')$errors)), 12)
+})
+
+# previous-day light tolerance --------------------------------------------------
+
+# light_series_2s() with light at 05:00 on 06-02 and 06-03: inside the 3-hour
+# windows of the next days' first rows, but in the previous day. Each lit day
+# totals 12 * 300 = 3600, plus whatever lands at 05:00 the next morning
+pre_dawn_light_2s <- function(at_0602=18, at_0603=27) {
+  dat <- light_series_2s()
+  dat$light[at(dat, '2050-06-02 05:00')] <- at_0602
+  dat$light[at(dat, '2050-06-03 05:00')] <- at_0603
+  dat
+}
+
+test_that("previous-day light passes up to the tolerance; at 0 any light above zero fails", {
+  # 06-02 takes 18 / 3627 (0.5%), 06-03 takes 27 / 3600 (0.75%)
+  dat <- pre_dawn_light_2s()
+  expect_equal(nrow(mm_light_check_2s(dat$solar.time, dat$light, dat$travel.time, 6, 0.01)), 0)
+  at_half <- mm_light_check_2s(dat$solar.time, dat$light, dat$travel.time, 6, 0.005)
+  expect_equal(at_half$date, as.Date('2050-06-03'))
+  expect_equal(at_half$reason, 'lit')
+  at_zero <- mm_light_check_2s(dat$solar.time, dat$light, dat$travel.time, 6, 0)
+  expect_equal(at_zero$date, as.Date(c('2050-06-02', '2050-06-03')))
+
+  # at 0, the amount doesn't matter
+  tiny <- pre_dawn_light_2s(at_0602=1e-9, at_0603=0)
+  expect_equal(mm_light_check_2s(tiny$solar.time, tiny$light, tiny$travel.time, 6, 0)$date,
+               as.Date('2050-06-02'))
+  expect_equal(nrow(mm_light_check_2s(tiny$solar.time, tiny$light, tiny$travel.time, 6, 0.01)), 0)
+
+  # the passing days and their largest shares are recorded with the tolerance
+  passed <- mm_light_check_2s(dat$solar.time, dat$light, dat$travel.time, 6, 0.01)
+  expect_identical(attr(passed, 'tolerance'), 0.01)
+  expect_equal(attr(passed, 'tolerated'), data.frame(
+    date=as.Date(c('2050-06-02', '2050-06-03')), max_share=c(18 / 3627, 27 / 3600)))
+  expect_equal(nrow(attr(at_zero, 'tolerated')), 0)
+})
+
+test_that("unknown earlier-day light fails at any tolerance; a dark day fails on any previous-day light", {
+  dat <- pre_dawn_light_2s(at_0602=NA, at_0603=0)
+  failed <- mm_light_check_2s(dat$solar.time, dat$light, dat$travel.time, 6, 0.1)
+  expect_true(as.Date('2050-06-02') %in% failed$date)
+  expect_equal(failed$reason[failed$date == as.Date('2050-06-02')], 'unknown')
+
+  # 06-02 is dark all day, so its total is 0 and no share is under the tolerance
+  dark <- pre_dawn_light_2s(at_0602=5, at_0603=0)
+  dark_0602 <- mm_date_2s(dark$solar.time, 6) == as.Date('2050-06-02')
+  dark$light[dark_0602] <- 0
+  failed <- mm_light_check_2s(dark$solar.time, dark$light, dark$travel.time, 6, 0.1)
+  expect_equal(failed$date, as.Date('2050-06-02'))
+  expect_equal(failed$reason, 'no_total')
+
+  # its reason names the missing total, not a share over the tolerance
+  msgs <- testthat::capture_messages(
+    aligned <- mm_align_data_2s(with_light_check_2s(dark, tolerance=0.1)))
+  expect_true(any(grepl(
+    "whose travel-time light windows reach light from the previous day while the day's own light total is zero or unknown: 2050-06-02",
+    msgs, fixed=TRUE)))
+  expect_false(any(grepl('more than', msgs, fixed=TRUE)))
+  expect_match(
+    attr(aligned, 'removed')$errors[attr(aligned, 'removed')$date == as.Date('2050-06-02')],
+    "light window reaches light from the previous day, and the day's own light total is zero or unknown (",
+    fixed=TRUE)
+})
+
+test_that("the dropped-day reason names the tolerance", {
+  dat <- pre_dawn_light_2s()
+  msgs <- testthat::capture_messages(
+    aligned <- mm_align_data_2s(with_light_check_2s(dat, tolerance=0.005)))
+  expect_true(any(grepl(
+    "whose travel-time light windows reach more than 0.5% of the day's light from the previous day: 2050-06-03",
+    msgs, fixed=TRUE)))
+  expect_match(
+    attr(aligned, 'removed')$errors[attr(aligned, 'removed')$date == as.Date('2050-06-03')],
+    "light window reaches more than 0.5% of the day's light from the previous day (3 row(s))", fixed=TRUE)
+})
+
+test_that("alignment reports the kept days that took in previous-day light, unless the tolerance is 0", {
+  dat <- pre_dawn_light_2s()
+  msgs <- testthat::capture_messages(
+    aligned <- mm_align_data_2s(with_light_check_2s(dat, tolerance=0.01)))
+  expect_equal(sort(unique(aligned$date)), as.Date(c('2050-06-01', '2050-06-02', '2050-06-03')))
+  expect_equal(
+    grep('previous day', msgs, value=TRUE),
+    paste0(
+      "keeping 2 day(s) whose travel-time light windows include light from the previous day, ",
+      "at most 0.75% of the day's light (prev_light_tolerance = 0.01). Set prev_light_tolerance = 0 ",
+      "in mm_format_data_2s() to drop them.\n"))
+
+  # only kept days count: 06-03 dropped at 0.005 leaves 06-02 alone
+  msgs <- testthat::capture_messages(mm_align_data_2s(with_light_check_2s(dat, tolerance=0.005)))
+  expect_true(any(grepl('^keeping 1 day\\(s\\) .* at most 0.496% ', msgs)))
+
+  msgs <- testthat::capture_messages(mm_align_data_2s(with_light_check_2s(dat, tolerance=0)))
+  expect_false(any(grepl('^keeping', msgs)))
+})
+
+test_that("the tolerance is recorded at formatting and carried onto aligned data", {
+  dat <- pre_dawn_light_2s()
+  raw <- as_raw_2s(dat)
+  out <- suppressMessages(mm_format_data_2s(raw$upstream, raw$downstream, raw$light, prev_light_tolerance=0.02))
+  expect_identical(attr(attr(out, 'light_check_failed'), 'tolerance'), 0.02)
+  aligned <- suppressMessages(mm_align_data_2s(out))
+  expect_identical(attr(aligned, 'light_tolerance'), 0.02)
+  expect_identical(attr(aligned[aligned$date == aligned$date[1], ], 'light_tolerance'), 0.02)
+  expect_null(attr(as.data.frame(aligned), 'light_tolerance'))
+  expect_null(attr(mm_as_aligned_2s(as.data.frame(aligned)), 'light_tolerance'))
+  # unchecked data has no tolerance
+  expect_null(attr(suppressMessages(mm_align_data_2s(dat)), 'light_tolerance'))
+
+  # a failed-days record without its tolerance is malformed
+  attr(attr(out, 'light_check_failed'), 'tolerance') <- NULL
+  expect_error(mm_align_data_2s(out), "malformed 'light_check_failed' attribute")
 })

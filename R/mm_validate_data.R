@@ -138,8 +138,10 @@ mm_validate_data <- function(
 #' \code{solar.time}, a recorded day start hour, a \code{date} matching each
 #' \code{solar.time}'s 24-hour day from that hour, strictly ascending
 #' \code{solar.time}, the same number of rows every day, a single regular
-#' timestep across the whole data.frame, positive \code{travel.time}, and a
-#' \code{light_check} attribute that is \code{TRUE}, \code{FALSE}, or absent.
+#' timestep across the whole data.frame, positive \code{travel.time}, a
+#' \code{light_check} attribute that is \code{TRUE}, \code{FALSE}, or absent,
+#' and a \code{light_tolerance} attribute that is a number from 0 to 0.1 or
+#' absent.
 #' \code{NA}s in the data columns are left to the day-validity tests.
 #'
 #' @param data data.frame as returned by \code{\link{mm_validate_data}} for
@@ -212,6 +214,15 @@ mm_validate_data_2station <- function(data) {
       stop(paste0(
         "aligned data has a malformed 'light_check' attribute; it must be TRUE, FALSE, ",
         "or absent. Re-align the data with mm_align_data_2s()"), call.=FALSE)
+    }
+    light_tolerance <- attr(data, 'light_tolerance')
+    if(!is.null(light_tolerance) && !(
+      is.numeric(light_tolerance) && length(light_tolerance) == 1 && !is.na(light_tolerance) &&
+      light_tolerance >= 0 && light_tolerance <= mm_prev_light_tolerance_2s_cap)) {
+      stop(paste0(
+        "aligned data has a malformed 'light_tolerance' attribute; it must be a number from 0 to ",
+        mm_prev_light_tolerance_2s_cap, ", or absent. Re-align the data with mm_align_data_2s()"),
+        call.=FALSE)
     }
 
     return(invisible(NULL))
