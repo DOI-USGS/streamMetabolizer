@@ -57,7 +57,7 @@ Suggests:
     xts,
     rmarkdown
 Remotes:
-    github::appling/unitted
+    github::appling/unitted@0585684dad309ee3ce4239b38366cba5631be18c
 Collate:
     '01-onLoad.R'
     'calc_DO_deficit.R'

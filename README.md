@@ -78,7 +78,7 @@ established on the GitHub website.
 You may first need to install the `unitted` dependency:
 
 ``` r
-remotes::install_github('appling/unitted')
+remotes::install_github('appling/unitted@0585684dad309ee3ce4239b38366cba5631be18c')
 ```
 
 You can then install the most cutting edge version of
