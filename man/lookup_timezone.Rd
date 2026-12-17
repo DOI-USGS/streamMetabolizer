@@ -13,9 +13,19 @@ up.}
 \item{longitude}{degrees longitude (positive for east) of the location to
 look up.}
 }
+\value{
+a list with \code{tz} (Olson time zone name), \code{dst_offset}
+  (hours of daylight savings in effect during standard time, i.e., 0), and
+  \code{std_offset} (hours offset from UTC during standard time).
+}
 \description{
-Uses the Google API (and/or the package cache) to determine the local
-timezone name, offset, and DST offset of a site
+Uses the \code{lutz} package (offline; no API key or internet connection
+needed) and/or the package cache to determine the local timezone name and
+standard-time offset of a site. \code{lutz} (and its dependencies \code{sf}
+or \code{V8}) is not required for the \code{streamMetabolizer} package as a
+whole. If it is not already installed, run \code{install.packages('lutz')}
+before calling \code{lookup_timezone} for coordinates that are not in the
+cache.
 }
 \examples{
 lookup_timezone(41.33, -106.3)
