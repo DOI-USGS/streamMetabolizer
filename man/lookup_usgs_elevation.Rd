@@ -20,11 +20,11 @@ to return the elevation}
 \description{
 This is meant to supply an APPROXIMATE elevation, with no guarantees on 
 precision or on the lifetime of the API service used by the function. This 
-function uses two packages, \code{RCurl} and \code{XML}, that are not 
-required for the \code{streamMetabolizer} package as a whole. If these are 
-not already installed, run \code{install.packages(c('RCurl','XML'))} before 
-calling \code{lookup_usgs_elevation}.
+function uses the \code{jsonlite} package, which is not required for the 
+\code{streamMetabolizer} package as a whole. If it is not already installed,
+run \code{install.packages('jsonlite')} before calling 
+\code{lookup_usgs_elevation}.
 }
 \references{
-https://nationalmap.gov/epqs/
+https://apps.nationalmap.gov/epqs/
 }

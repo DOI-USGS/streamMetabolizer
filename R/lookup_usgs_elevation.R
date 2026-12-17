@@ -3,10 +3,10 @@
 #' 
 #' This is meant to supply an APPROXIMATE elevation, with no guarantees on 
 #' precision or on the lifetime of the API service used by the function. This 
-#' function uses two packages, \code{RCurl} and \code{XML}, that are not 
-#' required for the \code{streamMetabolizer} package as a whole. If these are 
-#' not already installed, run \code{install.packages(c('RCurl','XML'))} before 
-#' calling \code{lookup_usgs_elevation}.
+#' function uses the \code{jsonlite} package, which is not required for the 
+#' \code{streamMetabolizer} package as a whole. If it is not already installed,
+#' run \code{install.packages('jsonlite')} before calling 
+#' \code{lookup_usgs_elevation}.
 #' 
 #' @param latitude degrees latitude (positive for north) of the location to look
 #'   up.
@@ -14,7 +14,7 @@
 #'   look up.
 #' @param units character, one of Meters or Feet, specifying the units in which
 #'   to return the elevation
-#' @references https://nationalmap.gov/epqs/
+#' @references https://apps.nationalmap.gov/epqs/
 #' @importFrom unitted u
 #' @export
 lookup_usgs_elevation <- function(
@@ -24,24 +24,21 @@ lookup_usgs_elevation <- function(
   units <- match.arg(units)
   
   # check for required packages specific to this function
-  if(!requireNamespace("RCurl", quietly = TRUE)) {
-    stop("the RCurl package must be installed to use this function")
-  }
-  if(!requireNamespace("XML", quietly = TRUE)) {
-    stop("the XML package must be installed to use this function")
+  if(!requireNamespace("jsonlite", quietly = TRUE)) {
+    stop("the jsonlite package must be installed to use this function")
   }
   
   # ask the USGS
-  api.url <- sprintf("https://nationalmap.gov/epqs/pqs.php?x=%f&y=%f&units=%s&output=xml",
-                     longitude, latitude, units)
-  api.out <- RCurl::getURL(api.url, .opts = list(ssl.verifypeer = FALSE))           
-  out.parsed <- XML::xmlParse(api.out)
-  out.units <- switch(
-    out.parsed[["string(//Units)"]],
-    "Feet"="ft",
-    "Meters"="m")
+  api.url <- sprintf(
+    "https://epqs.nationalmap.gov/v1/json?x=%f&y=%f&units=%s&wkid=4326&includeDate=false",
+    longitude, latitude, units)
+  out <- jsonlite::fromJSON(api.url)
+  elevation <- suppressWarnings(as.numeric(out$value))
+  if(is.na(elevation) || elevation <= -1e6) {
+    stop("USGS returned no elevation for this location")
+  }
   return(list(
-    data_source = out.parsed[["string(//Data_Source)"]],
-    elevation = u(as.numeric(out.parsed[["string(//Elevation)"]]), out.units)
+    data_source = "USGS Elevation Point Query Service",
+    elevation = u(elevation, switch(units, "Feet"="ft", "Meters"="m"))
   ))
 }

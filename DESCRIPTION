@@ -1,8 +1,8 @@
 Package: streamMetabolizer
 Type: Package
 Title: Models for Estimating Aquatic Photosynthesis and Respiration
-Version: 0.12.1
-Date: 2023-07-02
+Version: 0.12.2
+Date: 2026-12-17
 Author: Alison P. Appling, Robert O. Hall, Jr., Maite Arroita, and Charles B.
     Yackulic
 Authors@R: c(
@@ -48,16 +48,16 @@ Suggests:
     dygraphs,
     ggplot2,
     gridExtra,
+    jsonlite,
     knitr,
+    lutz,
     microbenchmark,
-    RCurl,
     rstan,
     testthat,
-    XML,
     xts,
     rmarkdown
 Remotes:
-    github::appling/unitted
+    github::appling/unitted@0585684dad309ee3ce4239b38366cba5631be18c
 Collate:
     '01-onLoad.R'
     'calc_DO_deficit.R'
